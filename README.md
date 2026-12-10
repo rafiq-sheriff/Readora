@@ -3,13 +3,14 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Phase 6 Complete (End-to-End RAG Pipeline Implemented)**
+> **Project Status: Phase 7 Complete (Security Hardened & End-to-End Verified)**
 > - **Completed:**
 >   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema, `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
->   - **Phase 3 & 5 (Backend & Integration):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, Supabase auth middleware, health/readiness probes, profile CRUD, document CRUD, and conversation/message endpoints. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
+>   - **Phase 3 & 5 (Backend & Integration):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, rate limiting, Supabase auth middleware, health/readiness probes, profile CRUD, document CRUD, and conversation/message endpoints. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
 >   - **Phase 4 & 5 (Frontend):** Next.js App Router + TypeScript + Tailwind CSS in [`apps/web/`](apps/web/) with Supabase Auth (`/login`, `/signup`), protected dashboard, document library, upload UI, chat with clickable page citations, history, and settings. See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
->   - **Phase 6 (RAG Pipeline):** `pdfjs-dist` page-level extraction, sentence/paragraph chunking, `@huggingface/transformers` (`Xenova/all-MiniLM-L6-v2`, 384-dim) local embeddings, pgvector storage & `match_document_chunks` retrieval, `groq-sdk` grounded generation with citation validation, prompt injection boundaries, version replacement (`POST /api/documents/:documentId/versions`), and retry (`POST /api/documents/:documentId/retry`). See [`docs/rag-architecture.md`](docs/rag-architecture.md).
-> - **Pending:** Live Groq E2E verification requires setting a valid `GROQ_API_KEY` in `apps/api/.env`; Vercel/Render production deployments are pending.
+>   - **Phase 6 (RAG Pipeline):** `pdfjs-dist` page-level extraction, sentence/paragraph chunking, `@huggingface/transformers` (`Xenova/all-MiniLM-L6-v2`, 384-dim) local embeddings, pgvector storage & `match_document_chunks` retrieval, `groq-sdk` (`openai/gpt-oss-20b`) grounded generation with citation validation, prompt injection boundaries, version replacement, and retry. See [`docs/rag-architecture.md`](docs/rag-architecture.md).
+>   - **Phase 7 (Testing & Security Hardening):** Verified multi-user isolation, v1→v2 version isolation, page-level citation accuracy, unsupported-question handling, prompt injection resistance, and complete Storage + DB deletion. See [`docs/security-and-testing.md`](docs/security-and-testing.md).
+> - **Pending:** Production deployment to Vercel (`apps/web`) and Render (`apps/api`), plus enabling Supabase Auth Leaked Password Protection in the Dashboard.
 
 ---
 

@@ -8,6 +8,7 @@ import {
   listMessages,
 } from '../controllers/conversation.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
+import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
   chatRequestBodySchema,
@@ -39,6 +40,12 @@ conversationRouter.get(
 );
 
 // RAG chat generation endpoint (mounted at /api/chat in routes/index.ts)
+const chatRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 30,
+  keyPrefix: 'rag-chat',
+});
+
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
-chatRouter.post('/', validate({ body: chatRequestBodySchema }), handleChat);
+chatRouter.post('/', chatRateLimiter, validate({ body: chatRequestBodySchema }), handleChat);
