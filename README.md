@@ -3,12 +3,13 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Phase 5 Complete (Full-Stack Integration & Live Supabase Verification)**
+> **Project Status: Phase 6 Complete (End-to-End RAG Pipeline Implemented)**
 > - **Completed:**
 >   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema, `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
->   - **Phase 3 & 5 (Backend & Integration):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, Supabase auth middleware, health/readiness probes, profile CRUD, PDF upload (`POST /api/documents/upload` to private Storage with rollback cleanup), document listing/details/deletion, and conversation listing/creation/deletion/messages. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
->   - **Phase 4 & 5 (Frontend Integration):** Next.js App Router + TypeScript + Tailwind CSS in [`apps/web/`](apps/web/) integrated end-to-end with Supabase Auth (`/login`, `/signup`) and Express APIs (`/dashboard`, `/documents`, `/documents/upload`, `/chat`, `/history`, `/settings`). See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
-> - **Planned / Pending:** PDF.js text extraction & local Transformers.js embeddings, document version replacement (`POST /api/documents/:documentId/versions`), Groq + pgvector RAG chat (`POST /api/chat`), and Vercel/Render deployments.
+>   - **Phase 3 & 5 (Backend & Integration):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, Supabase auth middleware, health/readiness probes, profile CRUD, document CRUD, and conversation/message endpoints. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
+>   - **Phase 4 & 5 (Frontend):** Next.js App Router + TypeScript + Tailwind CSS in [`apps/web/`](apps/web/) with Supabase Auth (`/login`, `/signup`), protected dashboard, document library, upload UI, chat with clickable page citations, history, and settings. See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
+>   - **Phase 6 (RAG Pipeline):** `pdfjs-dist` page-level extraction, sentence/paragraph chunking, `@huggingface/transformers` (`Xenova/all-MiniLM-L6-v2`, 384-dim) local embeddings, pgvector storage & `match_document_chunks` retrieval, `groq-sdk` grounded generation with citation validation, prompt injection boundaries, version replacement (`POST /api/documents/:documentId/versions`), and retry (`POST /api/documents/:documentId/retry`). See [`docs/rag-architecture.md`](docs/rag-architecture.md).
+> - **Pending:** Live Groq E2E verification requires setting a valid `GROQ_API_KEY` in `apps/api/.env`; Vercel/Render production deployments are pending.
 
 ---
 

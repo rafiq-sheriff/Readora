@@ -92,9 +92,12 @@ export default function DocumentUploadPage() {
         title: title.trim() || selectedFile.name,
       });
 
-      setActiveStageIndex(1);
+      setActiveStageIndex(PIPELINE_STAGES.length - 1);
+      const pagesLabel = result.processing
+        ? ` (${result.processing.totalPages} pages, ${result.processing.chunkCount} indexed chunks)`
+        : '';
       setUploadSuccess(
-        `"${result.document.title}" (v${result.version.version_number}) was uploaded to private storage. Status: ${result.document.processing_status} (text extraction & embeddings will run in the RAG phase).`,
+        `"${result.document.title}" (v${result.version.version_number}) processed and ready for Q&A${pagesLabel}.`,
       );
     } catch (err) {
       setActiveStageIndex(-1);

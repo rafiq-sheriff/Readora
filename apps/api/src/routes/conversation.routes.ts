@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import {
-  chatReserved,
   createConversation,
   deleteConversation,
   getConversation,
+  handleChat,
   listConversations,
   listMessages,
 } from '../controllers/conversation.controller.js';
@@ -38,7 +38,7 @@ conversationRouter.get(
   listMessages,
 );
 
-// Reserved for Phase 5: RAG chat generation endpoint (mounted at /api/chat in routes/index.ts)
+// RAG chat generation endpoint (mounted at /api/chat in routes/index.ts)
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
-chatRouter.post('/', validate({ body: chatRequestBodySchema }), chatReserved);
+chatRouter.post('/', validate({ body: chatRequestBodySchema }), handleChat);

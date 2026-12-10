@@ -56,6 +56,7 @@ export interface MessageCitation {
   pageNumber: number | null;
   chunkId?: string;
   chunkIndex?: number;
+  excerpt?: string;
 }
 
 export interface MessageRow {

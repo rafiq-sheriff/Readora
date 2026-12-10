@@ -32,13 +32,21 @@ export async function fetchDocumentById(documentId: string): Promise<DocumentIte
 export async function uploadDocumentFile(
   file: File,
   metadata?: { title?: string; description?: string },
-): Promise<{ document: DocumentItem; version: DocumentVersion }> {
+): Promise<{
+  document: DocumentItem;
+  version: DocumentVersion;
+  processing?: { totalPages: number; chunkCount: number };
+}> {
   const formData = new FormData();
   formData.append('file', file);
   if (metadata?.title) formData.append('title', metadata.title);
   if (metadata?.description) formData.append('description', metadata.description);
 
-  return apiRequest<{ document: DocumentItem; version: DocumentVersion }>(
+  return apiRequest<{
+    document: DocumentItem;
+    version: DocumentVersion;
+    processing?: { totalPages: number; chunkCount: number };
+  }>(
     '/api/documents/upload',
     {
       method: 'POST',

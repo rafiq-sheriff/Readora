@@ -9,6 +9,7 @@ import type {
 } from '../types/database.types.js';
 import { AppError } from '../utils/app-error.js';
 import type { ListDocumentsQuery } from '../validators/document.validator.js';
+import { processDocumentVersion, type ProcessVersionResult } from './documents/ingestion.service.js';
 
 const STORAGE_BUCKET = 'readora-documents';
 const PDF_MAGIC_HEADER = '%PDF-';
@@ -160,7 +161,11 @@ export async function uploadDocument(
   accessToken: string,
   file: Express.Multer.File | undefined,
   metadata: { title?: string; description?: string },
-): Promise<{ document: DocumentWithActiveVersion; version: DocumentVersionRow }> {
+): Promise<{
+  document: DocumentWithActiveVersion;
+  version: DocumentVersionRow;
+  processing: ProcessVersionResult;
+}> {
   assertValidPdfBuffer(file);
 
   const safeFilename = sanitizeFilename(file.originalname);
@@ -183,7 +188,7 @@ export async function uploadDocument(
 
   const supabase = createUserSupabaseClient(accessToken);
 
-  // 2. Create logical document record (status: pending until future extraction/embedding phase)
+  // 2. Create logical document record
   const { data: doc, error: docError } = await supabase
     .from('documents')
     .insert({
@@ -227,14 +232,172 @@ export async function uploadDocument(
     throw AppError.internal('Failed to create document version record', 'DATABASE_ERROR');
   }
 
+  // 4. Extract text, chunk, embed locally, and persist vectors in pgvector
+  const processing = await processDocumentVersion({
+    userId,
+    documentId,
+    versionId,
+    storagePath,
+    pdfBuffer: file.buffer,
+  });
+
+  const updatedDoc = await getDocumentById(userId, accessToken, documentId);
+
   return {
-    document: {
-      ...doc,
-      active_version: null,
-      latest_version: version,
-    },
-    version,
+    document: updatedDoc,
+    version: updatedDoc.active_version ?? version,
+    processing,
   };
+}
+
+export async function uploadDocumentVersion(
+  userId: string,
+  accessToken: string,
+  documentId: string,
+  file: Express.Multer.File | undefined,
+): Promise<{
+  document: DocumentWithActiveVersion;
+  version: DocumentVersionRow;
+  processing: ProcessVersionResult;
+}> {
+  assertValidPdfBuffer(file);
+
+  const supabase = createUserSupabaseClient(accessToken);
+
+  // 1. Verify ownership
+  const { data: doc, error: docErr } = await supabase
+    .from('documents')
+    .select('id')
+    .eq('id', documentId)
+    .eq('user_id', userId)
+    .maybeSingle<{ id: string }>();
+
+  if (docErr) {
+    throw AppError.internal('Failed to verify document ownership', 'DATABASE_ERROR');
+  }
+  if (!doc) {
+    throw AppError.notFound('Document not found', 'DOCUMENT_NOT_FOUND');
+  }
+
+  // 2. Determine next version number
+  const { data: existingVersions, error: verListErr } = await supabase
+    .from('document_versions')
+    .select('version_number')
+    .eq('document_id', documentId)
+    .order('version_number', { ascending: false })
+    .limit(1);
+
+  if (verListErr) {
+    throw AppError.internal('Failed to inspect existing document versions', 'DATABASE_ERROR');
+  }
+
+  const nextVersionNumber = ((existingVersions?.[0] as { version_number: number } | undefined)?.version_number ?? 0) + 1;
+  const safeFilename = sanitizeFilename(file.originalname);
+  const versionId = randomUUID();
+  const storagePath = `${userId}/${documentId}/${versionId}/${safeFilename}`;
+
+  // 3. Store new version PDF privately
+  const { error: storageError } = await supabaseAdmin.storage
+    .from(STORAGE_BUCKET)
+    .upload(storagePath, file.buffer, {
+      contentType: 'application/pdf',
+      upsert: false,
+    });
+
+  if (storageError) {
+    throw AppError.internal('Failed to store new document version', 'STORAGE_UPLOAD_FAILED');
+  }
+
+  // 4. Create new document_versions row
+  const { data: version, error: insertVerErr } = await supabase
+    .from('document_versions')
+    .insert({
+      id: versionId,
+      document_id: documentId,
+      version_number: nextVersionNumber,
+      storage_path: storagePath,
+      original_filename: safeFilename,
+      file_size: file.size,
+      mime_type: file.mimetype,
+      processing_status: 'pending',
+    })
+    .select(
+      'id, document_id, version_number, storage_path, original_filename, file_size, mime_type, processing_status, error_message, created_at, activated_at',
+    )
+    .single<DocumentVersionRow>();
+
+  if (insertVerErr || !version) {
+    await supabaseAdmin.storage.from(STORAGE_BUCKET).remove([storagePath]);
+    throw AppError.internal('Failed to create document version record', 'DATABASE_ERROR');
+  }
+
+  // 5. Process & activate only if all steps succeed
+  const processing = await processDocumentVersion({
+    userId,
+    documentId,
+    versionId,
+    storagePath,
+    pdfBuffer: file.buffer,
+  });
+
+  const updatedDoc = await getDocumentById(userId, accessToken, documentId);
+
+  return {
+    document: updatedDoc,
+    version: updatedDoc.active_version ?? version,
+    processing,
+  };
+}
+
+export async function retryDocumentProcessing(
+  userId: string,
+  accessToken: string,
+  documentId: string,
+): Promise<{
+  document: DocumentWithActiveVersion;
+  processing: ProcessVersionResult;
+}> {
+  const supabase = createUserSupabaseClient(accessToken);
+
+  const { data: doc, error: docErr } = await supabase
+    .from('documents')
+    .select('id')
+    .eq('id', documentId)
+    .eq('user_id', userId)
+    .maybeSingle<{ id: string }>();
+
+  if (docErr) {
+    throw AppError.internal('Failed to verify document ownership', 'DATABASE_ERROR');
+  }
+  if (!doc) {
+    throw AppError.notFound('Document not found', 'DOCUMENT_NOT_FOUND');
+  }
+
+  const { data: failedVersion, error: verErr } = await supabase
+    .from('document_versions')
+    .select('id, storage_path, processing_status')
+    .eq('document_id', documentId)
+    .eq('processing_status', 'failed')
+    .order('version_number', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string; storage_path: string; processing_status: string }>();
+
+  if (verErr) {
+    throw AppError.internal('Failed to locate failed document version', 'DATABASE_ERROR');
+  }
+  if (!failedVersion) {
+    throw AppError.badRequest('No failed version available to retry', 'NO_FAILED_VERSION');
+  }
+
+  const processing = await processDocumentVersion({
+    userId,
+    documentId,
+    versionId: failedVersion.id,
+    storagePath: failedVersion.storage_path,
+  });
+
+  const updatedDoc = await getDocumentById(userId, accessToken, documentId);
+  return { document: updatedDoc, processing };
 }
 
 export async function deleteDocument(

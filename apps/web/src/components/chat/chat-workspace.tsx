@@ -43,9 +43,9 @@ export function ChatWorkspace() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
-  const [pendingRagNotice, setPendingRagNotice] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const skipNextHistoryLoadRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +74,11 @@ export function ChatWorkspace() {
       return;
     }
 
+    if (skipNextHistoryLoadRef.current) {
+      skipNextHistoryLoadRef.current = false;
+      return;
+    }
+
     let active = true;
     async function loadMessages() {
       setLoadingHistory(true);
@@ -99,30 +104,28 @@ export function ChatWorkspace() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
+  const selectedDocument = documents.find((d) => d.id === selectedDocumentId);
+  const isSelectedDocProcessing =
+    selectedDocument &&
+    !selectedDocument.active_version_id &&
+    (selectedDocument.processing_status === 'pending' ||
+      selectedDocument.processing_status === 'processing');
+
   async function submitQuestion(rawQuestion: string) {
     const trimmed = rawQuestion.trim();
     if (!trimmed || sending) return;
 
+    if (isSelectedDocProcessing) {
+      setError('This document is still processing. Please wait until it completes before chatting.');
+      return;
+    }
+
     setError(null);
     setLastFailedQuestion(null);
-    setPendingRagNotice(null);
-
-    let convId = activeConversationId;
-    if (!convId) {
-      try {
-        const created = await createConversation(trimmed.slice(0, 60));
-        convId = created.id;
-        setActiveConversationId(created.id);
-        setConversations((prev) => [created, ...prev]);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to create conversation.');
-        return;
-      }
-    }
 
     const optimisticUserMsg: ChatMessage = {
       id: `user-${Date.now()}`,
-      conversation_id: convId,
+      conversation_id: activeConversationId || 'pending',
       user_id: 'current-user',
       role: 'user',
       content: trimmed,
@@ -137,19 +140,24 @@ export function ChatWorkspace() {
     try {
       const result = await sendChatQuestion({
         question: trimmed,
-        conversationId: convId,
+        conversationId: activeConversationId,
         documentIds: selectedDocumentId ? [selectedDocumentId] : undefined,
       });
 
-      if (result.pendingRag) {
-        setPendingRagNotice(
-          `${result.message}. No fake AI answers or citations are generated—AI Q&A will activate once the Groq + pgvector RAG pipeline is implemented.`,
-        );
-        return;
+      if (!activeConversationId && result.conversationId) {
+        skipNextHistoryLoadRef.current = true;
+        setActiveConversationId(result.conversationId);
+        const convsRes = await fetchConversations(1, 30);
+        setConversations(convsRes.items);
       }
 
-      setMessages((prev) => [...prev, result.reply]);
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== optimisticUserMsg.id),
+        result.userMessage,
+        result.message,
+      ]);
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
       setError(err instanceof Error ? err.message : 'Failed to generate answer.');
       setLastFailedQuestion(trimmed);
     } finally {
@@ -167,7 +175,6 @@ export function ChatWorkspace() {
   async function handleNewChat() {
     setError(null);
     setLastFailedQuestion(null);
-    setPendingRagNotice(null);
     try {
       const created = await createConversation('New Conversation');
       setConversations((prev) => [created, ...prev]);
@@ -244,8 +251,8 @@ export function ChatWorkspace() {
               ))}
             </select>
           </div>
-          {pendingRagNotice ? (
-            <Badge variant="warning">AI Chat Pending RAG Phase</Badge>
+          {isSelectedDocProcessing ? (
+            <Badge variant="warning">Document still processing</Badge>
           ) : null}
         </div>
 
@@ -334,15 +341,6 @@ export function ChatWorkspace() {
             </div>
           )}
         </div>
-
-        {/* Pending RAG Notice */}
-        {pendingRagNotice ? (
-          <div className="border-t border-slate-200 px-4 py-2">
-            <Alert variant="warning" title="AI Answer Generation Pending">
-              {pendingRagNotice}
-            </Alert>
-          </div>
-        ) : null}
 
         {/* Error + Retry Banner */}
         {error ? (

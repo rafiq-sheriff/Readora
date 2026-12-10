@@ -3,7 +3,9 @@ import {
   deleteDocument,
   getDocument,
   listDocuments,
+  retryDocumentProcessing,
   uploadDocument,
+  uploadDocumentVersion,
 } from '../controllers/document.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { pdfUpload } from '../middleware/upload.middleware.js';
@@ -25,5 +27,16 @@ documentRouter.post(
   pdfUpload.single('file'),
   validate({ body: uploadDocumentBodySchema }),
   uploadDocument,
+);
+documentRouter.post(
+  '/:documentId/versions',
+  validate({ params: documentIdParamsSchema }),
+  pdfUpload.single('file'),
+  uploadDocumentVersion,
+);
+documentRouter.post(
+  '/:documentId/retry',
+  validate({ params: documentIdParamsSchema }),
+  retryDocumentProcessing,
 );
 documentRouter.delete('/:documentId', validate({ params: documentIdParamsSchema }), deleteDocument);

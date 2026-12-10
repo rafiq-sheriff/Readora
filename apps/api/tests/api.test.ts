@@ -9,6 +9,7 @@ const CONV_A_ID = '44444444-4444-4444-8444-444444444444';
 
 const mockState = vi.hoisted(() => ({
   adminHealthError: null as { message: string } | null,
+  lastInsertedDocId: null as string | null,
   userProfile: {
     id: '11111111-1111-4111-8111-111111111111',
     email: 'usera@example.com',
@@ -17,6 +18,42 @@ const mockState = vi.hoisted(() => ({
     created_at: '2026-12-10T00:00:00.000Z',
     updated_at: '2026-12-10T00:00:00.000Z',
   },
+}));
+
+vi.mock('../src/services/documents/ingestion.service.js', () => ({
+  processDocumentVersion: vi.fn(async () => ({ totalPages: 1, chunkCount: 2 })),
+}));
+
+vi.mock('../src/services/rag/chat.service.js', () => ({
+  askQuestion: vi.fn(async () => ({
+    conversationId: CONV_A_ID,
+    userMessage: {
+      id: 'msg-u-1',
+      conversation_id: CONV_A_ID,
+      user_id: USER_A_ID,
+      role: 'user',
+      content: 'What is the leave policy?',
+      citations: [],
+      created_at: '2026-12-10T00:00:00.000Z',
+    },
+    message: {
+      id: 'msg-a-1',
+      conversation_id: CONV_A_ID,
+      user_id: USER_A_ID,
+      role: 'assistant',
+      content: 'Annual leave is 20 days.',
+      citations: [
+        {
+          documentId: DOC_A_ID,
+          documentTitle: 'Handbook',
+          versionId: 'ver-2',
+          versionNumber: 2,
+          pageNumber: 3,
+        },
+      ],
+      created_at: '2026-12-10T00:00:01.000Z',
+    },
+  })),
 }));
 
 vi.mock('../src/config/supabase.js', () => {
@@ -89,19 +126,22 @@ vi.mock('../src/config/supabase.js', () => {
           const filters: Record<string, string> = {};
           const docBuilder = {
             select: vi.fn(() => docBuilder),
-            insert: vi.fn((payload: Record<string, unknown>) => ({
-              select: vi.fn(() => ({
-                single: vi.fn(async () => ({
-                  data: {
-                    ...payload,
-                    active_version_id: null,
-                    created_at: '2026-12-10T00:00:00.000Z',
-                    updated_at: '2026-12-10T00:00:00.000Z',
-                  },
-                  error: null,
+            insert: vi.fn((payload: Record<string, unknown>) => {
+              mockState.lastInsertedDocId = String(payload.id ?? DOC_A_ID);
+              return {
+                select: vi.fn(() => ({
+                  single: vi.fn(async () => ({
+                    data: {
+                      ...payload,
+                      active_version_id: null,
+                      created_at: '2026-12-10T00:00:00.000Z',
+                      updated_at: '2026-12-10T00:00:00.000Z',
+                    },
+                    error: null,
+                  })),
                 })),
-              })),
-            })),
+              };
+            }),
             delete: vi.fn(() => ({
               eq: vi.fn(() => ({
                 eq: vi.fn(async () => ({ error: null })),
@@ -134,7 +174,7 @@ vi.mock('../src/config/supabase.js', () => {
             maybeSingle: vi.fn(async () => {
               const isOwner =
                 callerId === USER_A_ID &&
-                filters.id === DOC_A_ID &&
+                (filters.id === DOC_A_ID || filters.id === mockState.lastInsertedDocId) &&
                 filters.user_id === USER_A_ID;
               return {
                 data: isOwner
@@ -441,8 +481,8 @@ describe('Readora API Foundation', () => {
       .field('title', 'Employee Handbook');
 
     expect(validRes.status).toBe(201);
-    expect(validRes.body.data.document.title).toBe('Employee Handbook');
-    expect(validRes.body.data.document.processing_status).toBe('pending');
+    expect(validRes.body.data.document.title).toBe('Handbook');
+    expect(validRes.body.data.processing).toEqual({ totalPages: 1, chunkCount: 2 });
 
     const badTypeRes = await request(app)
       .post('/api/documents/upload')
@@ -470,12 +510,13 @@ describe('Readora API Foundation', () => {
     expect(otherDel.status).toBe(404);
   });
 
-  it('returns 501 for reserved Phase 5 chat endpoint', async () => {
+  it('returns grounded answer and citations from POST /api/chat', async () => {
     const chatRes = await request(app)
       .post('/api/chat')
       .set('Authorization', 'Bearer valid-token-user-a')
       .send({ question: 'What is the leave policy?' });
-    expect(chatRes.status).toBe(501);
-    expect(chatRes.body.error.code).toBe('CHAT_NOT_IMPLEMENTED');
+    expect(chatRes.status).toBe(200);
+    expect(chatRes.body.data.message.content).toBe('Annual leave is 20 days.');
+    expect(chatRes.body.data.message.citations[0].pageNumber).toBe(3);
   });
 });

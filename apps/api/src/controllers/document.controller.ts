@@ -72,6 +72,53 @@ export async function uploadDocument(
   }
 }
 
+export async function uploadDocumentVersion(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<Response | void> {
+  try {
+    const documentId = req.params.documentId as string;
+    const result = await documentService.uploadDocumentVersion(
+      req.user!.id,
+      req.accessToken!,
+      documentId,
+      req.file,
+    );
+    return sendSuccess(res, {
+      statusCode: 201,
+      message: 'New document version processed and activated',
+      data: result,
+      requestId: req.requestId,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function retryDocumentProcessing(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<Response | void> {
+  try {
+    const documentId = req.params.documentId as string;
+    const result = await documentService.retryDocumentProcessing(
+      req.user!.id,
+      req.accessToken!,
+      documentId,
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Document processing retried successfully',
+      data: result,
+      requestId: req.requestId,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function deleteDocument(
   req: Request,
   res: Response,

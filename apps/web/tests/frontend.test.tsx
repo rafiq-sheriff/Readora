@@ -168,39 +168,49 @@ describe('Readora Frontend Suite', () => {
     expect(validatePdfFile(validPdf)).toEqual({ valid: true });
   });
 
-  it('8. creates conversation on chat submit and shows pending RAG notice when backend returns 501', async () => {
+  it('8. submits chat question to POST /api/chat and renders grounded answer with citations', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url.endsWith('/api/conversations') && init?.method === 'POST') {
+        if (url.endsWith('/api/chat') && init?.method === 'POST') {
           return new Response(
             JSON.stringify({
               success: true,
-              message: 'Conversation created',
+              message: 'Answer generated successfully',
               data: {
-                conversation: {
-                  id: 'conv-new-1',
+                conversationId: 'conv-new-1',
+                userMessage: {
+                  id: 'msg-u-1',
+                  conversation_id: 'conv-new-1',
                   user_id: 'u1',
-                  title: 'What is the leave allowance?',
+                  role: 'user',
+                  content: 'What is the leave allowance?',
+                  citations: [],
                   created_at: '2026-12-10T00:00:00.000Z',
-                  updated_at: '2026-12-10T00:00:00.000Z',
+                },
+                message: {
+                  id: 'msg-a-1',
+                  conversation_id: 'conv-new-1',
+                  user_id: 'u1',
+                  role: 'assistant',
+                  content: 'Employees receive 20 days of annual leave.',
+                  citations: [
+                    {
+                      documentId: 'doc-1',
+                      documentTitle: 'Handbook.pdf',
+                      versionId: 'ver-2',
+                      versionNumber: 2,
+                      pageNumber: 3,
+                      excerpt: 'Employees receive 20 days of annual leave.',
+                    },
+                  ],
+                  created_at: '2026-12-10T00:00:01.000Z',
                 },
               },
-              requestId: 'req-conv-1',
-            }),
-            { status: 201 },
-          );
-        }
-        if (url.endsWith('/api/chat')) {
-          return new Response(
-            JSON.stringify({
-              success: false,
-              message: 'RAG chat generation endpoint is reserved for Phase 5',
-              error: { code: 'CHAT_NOT_IMPLEMENTED' },
               requestId: 'req-5',
             }),
-            { status: 501 },
+            { status: 200 },
           );
         }
         return new Response(
@@ -220,9 +230,9 @@ describe('Readora Frontend Suite', () => {
     await user.type(textarea, 'What is the leave allowance?{Enter}');
 
     await waitFor(() => {
-      expect(screen.getByText(/AI Answer Generation Pending/i)).toBeInTheDocument();
+      expect(screen.getByText(/Employees receive 20 days of annual leave\./i)).toBeInTheDocument();
     });
-    expect(screen.getByText(/No fake AI answers or citations are generated/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Handbook\.pdf/i })).toHaveTextContent('Page 3');
   });
 
   it('9. renders clickable citations and displays source details dialog', async () => {

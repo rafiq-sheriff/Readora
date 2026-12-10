@@ -15,9 +15,20 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().url('SUPABASE_URL must be a valid URL'),
   SUPABASE_ANON_KEY: z.string().min(1, 'SUPABASE_ANON_KEY is required'),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, 'SUPABASE_SERVICE_ROLE_KEY is required'),
-  // Reserved for Phase 5 (AI / RAG integration) — not used in Phase 3
+
+  // Groq LLM configuration (answer generation only)
   GROQ_API_KEY: z.string().optional(),
-  GROQ_MODEL: z.string().min(1).default('llama-3.1-8b-instant'),
+  GROQ_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
+
+  // Local Transformers.js embedding configuration (384-dim)
+  EMBEDDING_MODEL: z.string().min(1).default('Xenova/all-MiniLM-L6-v2'),
+
+  // Chunking & RAG retrieval configuration
+  CHUNK_SIZE: z.coerce.number().int().min(200).max(4000).default(1000),
+  CHUNK_OVERLAP: z.coerce.number().int().min(0).max(1000).default(150),
+  RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
+  SIMILARITY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.25),
+  MAX_CONTEXT_CHARS: z.coerce.number().int().min(500).max(32000).default(8000),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import * as conversationService from '../services/conversation.service.js';
-import { AppError } from '../utils/app-error.js';
+import { askQuestion } from '../services/rag/chat.service.js';
 import { sendSuccess } from '../utils/api-response.js';
 import type { PaginationQuery } from '../validators/conversation.validator.js';
 
@@ -119,15 +119,33 @@ export async function deleteConversation(
   }
 }
 
-export function chatReserved(
-  _req: Request,
-  _res: Response,
+export async function handleChat(
+  req: Request,
+  res: Response,
   next: NextFunction,
-): void {
-  next(
-    AppError.notImplemented(
-      'RAG chat generation endpoint is reserved for Phase 5',
-      'CHAT_NOT_IMPLEMENTED',
-    ),
-  );
+): Promise<Response | void> {
+  try {
+    const { question, conversationId, documentIds } = req.body as {
+      question: string;
+      conversationId?: string;
+      documentIds?: string[];
+    };
+
+    const result = await askQuestion({
+      userId: req.user!.id,
+      accessToken: req.accessToken!,
+      question,
+      conversationId,
+      documentIds,
+    });
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Answer generated successfully',
+      data: result,
+      requestId: req.requestId,
+    });
+  } catch (err) {
+    return next(err);
+  }
 }
