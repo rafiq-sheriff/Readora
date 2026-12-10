@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import {
+  deleteDocument,
   getDocument,
   listDocuments,
-  uploadDocumentReserved,
+  uploadDocument,
 } from '../controllers/document.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { pdfUpload } from '../middleware/upload.middleware.js';
@@ -19,11 +20,10 @@ documentRouter.use(requireAuth);
 
 documentRouter.get('/', validate({ query: listDocumentsQuerySchema }), listDocuments);
 documentRouter.get('/:documentId', validate({ params: documentIdParamsSchema }), getDocument);
-
-// Reserved for Phase 4: PDF validation, private Storage upload, and background processing
 documentRouter.post(
   '/upload',
   pdfUpload.single('file'),
   validate({ body: uploadDocumentBodySchema }),
-  uploadDocumentReserved,
+  uploadDocument,
 );
+documentRouter.delete('/:documentId', validate({ params: documentIdParamsSchema }), deleteDocument);

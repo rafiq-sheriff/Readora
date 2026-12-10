@@ -37,6 +37,7 @@ export interface DocumentVersionRow {
 
 export interface DocumentWithActiveVersion extends DocumentRow {
   active_version: DocumentVersionRow | null;
+  latest_version?: DocumentVersionRow | null;
 }
 
 export interface ConversationRow {

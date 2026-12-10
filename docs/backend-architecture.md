@@ -51,7 +51,7 @@ flowchart LR
 
 ## 4. API Endpoints Summary
 
-### Implemented (Phase 3)
+### Implemented (Phase 3 & Phase 5)
 
 | Method | Path | Auth | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -59,15 +59,19 @@ flowchart LR
 | `GET` | `/api/health/ready` | Public | Readiness probe verifying Supabase connectivity (`200` ready / `503` unavailable). |
 | `GET` | `/api/profile` | Required | Returns the authenticated user's profile from `public.profiles`. |
 | `PATCH` | `/api/profile` | Required | Updates allowed fields (`full_name`, `avatar_url`) on the user's own profile. |
-| `GET` | `/api/documents` | Required | Paginated list of the user's documents (`page`, `limit`, optional `status`). |
-| `GET` | `/api/documents/:documentId` | Required | Returns a single owned document with its `active_version` metadata. |
+| `GET` | `/api/documents` | Required | Paginated list of the user's documents (`page`, `limit`, optional `status`) with version metadata. |
+| `GET` | `/api/documents/:documentId` | Required | Returns a single owned document with its `active_version` and `latest_version` metadata. |
+| `POST` | `/api/documents/upload` | Required | Validates PDF MIME/magic bytes/size (20 MB), uploads to private `readora-documents` bucket, creates `documents` + `document_versions` (`v1`, `pending`), and cleans up on failure. |
+| `DELETE` | `/api/documents/:documentId` | Required | Verifies ownership, removes all version objects from `readora-documents` Storage, and deletes the document cascade. |
 | `GET` | `/api/conversations` | Required | Paginated list of the user's conversations. |
+| `POST` | `/api/conversations` | Required | Creates a new conversation owned by the authenticated user. |
 | `GET` | `/api/conversations/:conversationId` | Required | Returns a single owned conversation. |
+| `DELETE` | `/api/conversations/:conversationId` | Required | Deletes an owned conversation and its cascading messages. |
 | `GET` | `/api/conversations/:conversationId/messages` | Required | Paginated messages for an owned conversation ordered chronologically. |
 
-### Reserved for Future Phases (Returns `501 Not Implemented`)
+### Reserved for Future Phases (Returns `501 Not Implemented` / Planned)
 
 | Method | Path | Auth | Planned Phase |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/documents/upload` | Required | Phase 4: PDF validation (Multer + magic bytes), private Storage upload, extraction & embeddings. |
-| `POST` | `/api/chat` | Required | Phase 5: Query embedding, `match_document_chunks` retrieval, Groq grounded generation & citation persistence. |
+| `POST` | `/api/documents/:documentId/versions` | Required | Document version replacement + PDF.js extraction & local embeddings. |
+| `POST` | `/api/chat` | Required | Query embedding, `match_document_chunks` retrieval, Groq grounded generation & citation persistence. |

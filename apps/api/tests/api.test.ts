@@ -46,6 +46,12 @@ vi.mock('../src/config/supabase.js', () => {
         })),
       })),
     })),
+    storage: {
+      from: vi.fn(() => ({
+        upload: vi.fn(async () => ({ data: { path: 'mock/path.pdf' }, error: null })),
+        remove: vi.fn(async () => ({ data: [], error: null })),
+      })),
+    },
   };
 
   function createUserSupabaseClient(accessToken: string) {
@@ -83,6 +89,24 @@ vi.mock('../src/config/supabase.js', () => {
           const filters: Record<string, string> = {};
           const docBuilder = {
             select: vi.fn(() => docBuilder),
+            insert: vi.fn((payload: Record<string, unknown>) => ({
+              select: vi.fn(() => ({
+                single: vi.fn(async () => ({
+                  data: {
+                    ...payload,
+                    active_version_id: null,
+                    created_at: '2026-12-10T00:00:00.000Z',
+                    updated_at: '2026-12-10T00:00:00.000Z',
+                  },
+                  error: null,
+                })),
+              })),
+            })),
+            delete: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn(async () => ({ error: null })),
+              })),
+            })),
             eq: vi.fn((col: string, val: string) => {
               filters[col] = val;
               return docBuilder;
@@ -132,10 +156,54 @@ vi.mock('../src/config/supabase.js', () => {
           return docBuilder;
         }
 
+        if (table === 'document_versions') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                order: vi.fn(async () => ({ data: [], error: null })),
+                then: undefined,
+                data: [],
+                error: null,
+              })),
+            })),
+            insert: vi.fn((payload: Record<string, unknown>) => ({
+              select: vi.fn(() => ({
+                single: vi.fn(async () => ({
+                  data: {
+                    ...payload,
+                    error_message: null,
+                    created_at: '2026-12-10T00:00:00.000Z',
+                    activated_at: null,
+                  },
+                  error: null,
+                })),
+              })),
+            })),
+          };
+        }
+
         if (table === 'conversations') {
           const filters: Record<string, string> = {};
           const convBuilder = {
             select: vi.fn(() => convBuilder),
+            insert: vi.fn((payload: Record<string, unknown>) => ({
+              select: vi.fn(() => ({
+                single: vi.fn(async () => ({
+                  data: {
+                    id: CONV_A_ID,
+                    ...payload,
+                    created_at: '2026-12-10T00:00:00.000Z',
+                    updated_at: '2026-12-10T00:00:00.000Z',
+                  },
+                  error: null,
+                })),
+              })),
+            })),
+            delete: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn(async () => ({ error: null })),
+              })),
+            })),
             eq: vi.fn((col: string, val: string) => {
               filters[col] = val;
               return convBuilder;
@@ -362,7 +430,47 @@ describe('Readora API Foundation', () => {
     });
   });
 
-  it('returns 501 for reserved Phase 4/5 endpoints', async () => {
+  it('uploads a valid PDF and rejects invalid file types on POST /api/documents/upload', async () => {
+    const validRes = await request(app)
+      .post('/api/documents/upload')
+      .set('Authorization', 'Bearer valid-token-user-a')
+      .attach('file', Buffer.from('%PDF-1.4\n%test'), {
+        filename: 'handbook.pdf',
+        contentType: 'application/pdf',
+      })
+      .field('title', 'Employee Handbook');
+
+    expect(validRes.status).toBe(201);
+    expect(validRes.body.data.document.title).toBe('Employee Handbook');
+    expect(validRes.body.data.document.processing_status).toBe('pending');
+
+    const badTypeRes = await request(app)
+      .post('/api/documents/upload')
+      .set('Authorization', 'Bearer valid-token-user-a')
+      .attach('file', Buffer.from('not a pdf'), {
+        filename: 'notes.txt',
+        contentType: 'text/plain',
+      });
+
+    expect(badTypeRes.status).toBe(415);
+    expect(badTypeRes.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
+
+  it('creates and deletes conversations for the authenticated owner', async () => {
+    const createRes = await request(app)
+      .post('/api/conversations')
+      .set('Authorization', 'Bearer valid-token-user-a')
+      .send({ title: 'Handbook Q&A' });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.data.conversation.title).toBe('Handbook Q&A');
+
+    const otherDel = await request(app)
+      .delete(`/api/conversations/${CONV_A_ID}`)
+      .set('Authorization', 'Bearer valid-token-user-b');
+    expect(otherDel.status).toBe(404);
+  });
+
+  it('returns 501 for reserved Phase 5 chat endpoint', async () => {
     const chatRes = await request(app)
       .post('/api/chat')
       .set('Authorization', 'Bearer valid-token-user-a')

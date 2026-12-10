@@ -45,13 +45,12 @@ All HTTP calls go through `src/lib/api/client.ts` (`apiRequest`), which handles 
 
 ### Integrated Live Backend Endpoints
 - `GET /api/profile` & `PATCH /api/profile` → `/dashboard`, `/settings`
-- `GET /api/documents` & `GET /api/documents/:documentId` → `/dashboard`, `/documents`, `/chat`
-- `GET /api/conversations` & `GET /api/conversations/:conversationId/messages` → `/dashboard`, `/history`, `/chat`
+- `GET /api/documents`, `GET /api/documents/:documentId`, `POST /api/documents/upload`, & `DELETE /api/documents/:documentId` → `/dashboard`, `/documents`, `/documents/upload`, `/chat`
+- `GET /api/conversations`, `POST /api/conversations`, `DELETE /api/conversations/:conversationId`, & `GET /api/conversations/:conversationId/messages` → `/dashboard`, `/history`, `/chat`
 
-### Isolated Demo / Pending Endpoints
-- `POST /api/documents/upload` returns `501 UPLOAD_NOT_IMPLEMENTED` on the backend → `documents.service.ts` surfaces an honest pending-pipeline notice without faking upload success.
-- `POST /api/chat` returns `501 CHAT_NOT_IMPLEMENTED` on the backend → `chat.service.ts` falls back to `src/mocks/demo-data.ts` (`buildDemoChatReply`) and displays a visible **Demo Mode** badge + **Demo Citation** indicator.
-- `DELETE /api/documents/:documentId` and `DELETE /api/conversations/:conversationId` are not yet implemented on the backend → UI confirmation dialogs attempt the call and surface an honest notice without faking deletion.
+### Pending Endpoints (Honest Pending State — No Fake AI Answers)
+- `POST /api/chat` returns `501 CHAT_NOT_IMPLEMENTED` on the backend → `chat.service.ts` surfaces `{ pendingRag: true }` and `ChatWorkspace` displays an explicit **AI Answer Generation Pending** notice without fabricating AI answers or citations.
+- `POST /api/documents/:documentId/versions` and PDF.js text extraction + Transformers.js embeddings are pending the RAG pipeline phase (uploaded PDFs remain in `pending` status in private Storage).
 
 ---
 

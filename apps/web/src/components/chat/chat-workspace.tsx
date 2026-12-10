@@ -14,6 +14,7 @@ import {
 import { SUGGESTED_QUESTIONS } from '@/mocks/demo-data';
 import { sendChatQuestion } from '@/services/chat.service';
 import {
+  createConversation,
   fetchConversationMessages,
   fetchConversations,
 } from '@/services/conversations.service';
@@ -42,7 +43,7 @@ export function ChatWorkspace() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
-  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [pendingRagNotice, setPendingRagNotice] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -98,18 +99,30 @@ export function ChatWorkspace() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
-  const selectedDocument = documents.find((d) => d.id === selectedDocumentId);
-
   async function submitQuestion(rawQuestion: string) {
     const trimmed = rawQuestion.trim();
     if (!trimmed || sending) return;
 
     setError(null);
     setLastFailedQuestion(null);
+    setPendingRagNotice(null);
+
+    let convId = activeConversationId;
+    if (!convId) {
+      try {
+        const created = await createConversation(trimmed.slice(0, 60));
+        convId = created.id;
+        setActiveConversationId(created.id);
+        setConversations((prev) => [created, ...prev]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to create conversation.');
+        return;
+      }
+    }
 
     const optimisticUserMsg: ChatMessage = {
       id: `user-${Date.now()}`,
-      conversation_id: activeConversationId || 'pending',
+      conversation_id: convId,
       user_id: 'current-user',
       role: 'user',
       content: trimmed,
@@ -124,14 +137,17 @@ export function ChatWorkspace() {
     try {
       const result = await sendChatQuestion({
         question: trimmed,
-        conversationId: activeConversationId,
+        conversationId: convId,
         documentIds: selectedDocumentId ? [selectedDocumentId] : undefined,
-        selectedDocTitle: selectedDocument?.title,
       });
 
-      if (result.isDemoMode) {
-        setIsDemoMode(true);
+      if (result.pendingRag) {
+        setPendingRagNotice(
+          `${result.message}. No fake AI answers or citations are generated—AI Q&A will activate once the Groq + pgvector RAG pipeline is implemented.`,
+        );
+        return;
       }
+
       setMessages((prev) => [...prev, result.reply]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate answer.');
@@ -148,11 +164,19 @@ export function ChatWorkspace() {
     }
   }
 
-  function handleNewChat() {
-    setActiveConversationId(undefined);
-    setMessages([]);
+  async function handleNewChat() {
     setError(null);
     setLastFailedQuestion(null);
+    setPendingRagNotice(null);
+    try {
+      const created = await createConversation('New Conversation');
+      setConversations((prev) => [created, ...prev]);
+      setActiveConversationId(created.id);
+      setMessages([]);
+    } catch {
+      setActiveConversationId(undefined);
+      setMessages([]);
+    }
   }
 
   return (
@@ -220,8 +244,8 @@ export function ChatWorkspace() {
               ))}
             </select>
           </div>
-          {isDemoMode ? (
-            <Badge variant="warning">Demo Mode (POST /api/chat pending Phase 5)</Badge>
+          {pendingRagNotice ? (
+            <Badge variant="warning">AI Chat Pending RAG Phase</Badge>
           ) : null}
         </div>
 
@@ -310,6 +334,15 @@ export function ChatWorkspace() {
             </div>
           )}
         </div>
+
+        {/* Pending RAG Notice */}
+        {pendingRagNotice ? (
+          <div className="border-t border-slate-200 px-4 py-2">
+            <Alert variant="warning" title="AI Answer Generation Pending">
+              {pendingRagNotice}
+            </Alert>
+          </div>
+        ) : null}
 
         {/* Error + Retry Banner */}
         {error ? (

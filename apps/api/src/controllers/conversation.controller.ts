@@ -73,6 +73,52 @@ export async function listMessages(
   }
 }
 
+export async function createConversation(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<Response | void> {
+  try {
+    const { title } = req.body as { title?: string };
+    const conversation = await conversationService.createConversation(
+      req.user!.id,
+      req.accessToken!,
+      title,
+    );
+    return sendSuccess(res, {
+      statusCode: 201,
+      message: 'Conversation created successfully',
+      data: { conversation },
+      requestId: req.requestId,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function deleteConversation(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<Response | void> {
+  try {
+    const conversationId = req.params.conversationId as string;
+    await conversationService.deleteConversation(
+      req.user!.id,
+      req.accessToken!,
+      conversationId,
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Conversation deleted successfully',
+      data: { deleted: true, conversationId },
+      requestId: req.requestId,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export function chatReserved(
   _req: Request,
   _res: Response,

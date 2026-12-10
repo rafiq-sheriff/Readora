@@ -237,8 +237,8 @@ export default function DocumentsPage() {
                   <h3 className="truncate text-sm font-semibold text-slate-900">{doc.title}</h3>
                   <p className="mt-1 text-xs text-slate-500">
                     Uploaded {formatDate(doc.created_at)}
-                    {doc.active_version?.file_size
-                      ? ` · ${formatFileSize(doc.active_version.file_size)}`
+                    {(doc.active_version?.file_size ?? doc.latest_version?.file_size)
+                      ? ` · ${formatFileSize(doc.active_version?.file_size ?? doc.latest_version?.file_size)}`
                       : ''}
                   </p>
                 </div>
@@ -297,11 +297,13 @@ export default function DocumentsPage() {
                 <dd className="text-slate-900">{formatDate(detailDoc.created_at)}</dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-slate-500">Active version</dt>
+                <dt className="text-slate-500">Version</dt>
                 <dd className="text-slate-900">
                   {detailDoc.active_version
-                    ? `v${detailDoc.active_version.version_number} (${formatFileSize(detailDoc.active_version.file_size)})`
-                    : 'None active'}
+                    ? `v${detailDoc.active_version.version_number} (Active · ${formatFileSize(detailDoc.active_version.file_size)})`
+                    : detailDoc.latest_version
+                      ? `v${detailDoc.latest_version.version_number} (Pending · ${formatFileSize(detailDoc.latest_version.file_size)})`
+                      : 'None'}
                 </dd>
               </div>
             </dl>

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
   chatReserved,
+  createConversation,
+  deleteConversation,
   getConversation,
   listConversations,
   listMessages,
@@ -10,6 +12,7 @@ import { validate } from '../middleware/validate.middleware.js';
 import {
   chatRequestBodySchema,
   conversationIdParamsSchema,
+  createConversationBodySchema,
   paginationQuerySchema,
 } from '../validators/conversation.validator.js';
 
@@ -18,10 +21,16 @@ export const conversationRouter = Router();
 conversationRouter.use(requireAuth);
 
 conversationRouter.get('/', validate({ query: paginationQuerySchema }), listConversations);
+conversationRouter.post('/', validate({ body: createConversationBodySchema }), createConversation);
 conversationRouter.get(
   '/:conversationId',
   validate({ params: conversationIdParamsSchema }),
   getConversation,
+);
+conversationRouter.delete(
+  '/:conversationId',
+  validate({ params: conversationIdParamsSchema }),
+  deleteConversation,
 );
 conversationRouter.get(
   '/:conversationId/messages',

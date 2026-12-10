@@ -168,11 +168,30 @@ describe('Readora Frontend Suite', () => {
     expect(validatePdfFile(validPdf)).toEqual({ valid: true });
   });
 
-  it('8. handles chat input submission on Enter and renders demo response when backend returns 501', async () => {
+  it('8. creates conversation on chat submit and shows pending RAG notice when backend returns 501', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string) => {
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/api/conversations') && init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              message: 'Conversation created',
+              data: {
+                conversation: {
+                  id: 'conv-new-1',
+                  user_id: 'u1',
+                  title: 'What is the leave allowance?',
+                  created_at: '2026-12-10T00:00:00.000Z',
+                  updated_at: '2026-12-10T00:00:00.000Z',
+                },
+              },
+              requestId: 'req-conv-1',
+            }),
+            { status: 201 },
+          );
+        }
         if (url.endsWith('/api/chat')) {
           return new Response(
             JSON.stringify({
@@ -201,9 +220,9 @@ describe('Readora Frontend Suite', () => {
     await user.type(textarea, 'What is the leave allowance?{Enter}');
 
     await waitFor(() => {
-      expect(screen.getByText(/Demo Mode \(POST \/api\/chat pending Phase 5\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/AI Answer Generation Pending/i)).toBeInTheDocument();
     });
-    expect(screen.getAllByText(/What is the leave allowance\?/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/No fake AI answers or citations are generated/i)).toBeInTheDocument();
   });
 
   it('9. renders clickable citations and displays source details dialog', async () => {

@@ -101,3 +101,45 @@ export async function listConversationMessages(
     },
   };
 }
+
+export async function createConversation(
+  userId: string,
+  accessToken: string,
+  title?: string,
+): Promise<ConversationRow> {
+  const supabase = createUserSupabaseClient(accessToken);
+
+  const { data, error } = await supabase
+    .from('conversations')
+    .insert({
+      user_id: userId,
+      title: title?.trim() || 'New Conversation',
+    })
+    .select('id, user_id, title, created_at, updated_at')
+    .single<ConversationRow>();
+
+  if (error || !data) {
+    throw AppError.internal('Failed to create conversation', 'DATABASE_ERROR');
+  }
+
+  return data;
+}
+
+export async function deleteConversation(
+  userId: string,
+  accessToken: string,
+  conversationId: string,
+): Promise<void> {
+  await getConversationById(userId, accessToken, conversationId);
+
+  const supabase = createUserSupabaseClient(accessToken);
+  const { error } = await supabase
+    .from('conversations')
+    .delete()
+    .eq('id', conversationId)
+    .eq('user_id', userId);
+
+  if (error) {
+    throw AppError.internal('Failed to delete conversation', 'DATABASE_ERROR');
+  }
+}

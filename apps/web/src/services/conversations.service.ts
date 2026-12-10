@@ -27,8 +27,19 @@ export async function fetchConversationMessages(
   );
 }
 
-export async function deleteConversationById(conversationId: string): Promise<void> {
-  await apiRequest<unknown>(`/api/conversations/${conversationId}`, {
-    method: 'DELETE',
+export async function createConversation(title?: string): Promise<Conversation> {
+  const data = await apiRequest<{ conversation: Conversation }>('/api/conversations', {
+    method: 'POST',
+    body: title ? { title } : {},
   });
+  return data.conversation;
+}
+
+export async function deleteConversationById(conversationId: string): Promise<void> {
+  await apiRequest<{ deleted: boolean; conversationId: string }>(
+    `/api/conversations/${conversationId}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }

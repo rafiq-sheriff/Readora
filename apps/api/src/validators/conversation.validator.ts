@@ -9,6 +9,12 @@ export const paginationQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const createConversationBodySchema = z
+  .object({
+    title: z.string().trim().min(1, 'title cannot be empty').max(200).optional(),
+  })
+  .strict();
+
 // Reserved for Phase 5 (RAG chat endpoint)
 export const chatRequestBodySchema = z
   .object({

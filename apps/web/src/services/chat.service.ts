@@ -1,18 +1,15 @@
 import { apiRequest, ApiClientError } from '@/lib/api/client';
-import { buildDemoChatReply } from '@/mocks/demo-data';
 import type { ChatMessage } from '@/types/api';
 
 export interface SendChatQuestionParams {
   question: string;
   conversationId?: string;
   documentIds?: string[];
-  selectedDocTitle?: string;
 }
 
-export interface SendChatResult {
-  reply: ChatMessage;
-  isDemoMode: boolean;
-}
+export type SendChatResult =
+  | { pendingRag: false; reply: ChatMessage }
+  | { pendingRag: true; message: string };
 
 export async function sendChatQuestion(
   params: SendChatQuestionParams,
@@ -28,12 +25,12 @@ export async function sendChatQuestion(
           : {}),
       },
     });
-    return { reply: data.message, isDemoMode: false };
+    return { pendingRag: false, reply: data.message };
   } catch (err) {
     if (err instanceof ApiClientError && err.isNotImplemented) {
       return {
-        reply: buildDemoChatReply(params.question, params.selectedDocTitle),
-        isDemoMode: true,
+        pendingRag: true,
+        message: err.message,
       };
     }
     throw err;

@@ -3,12 +3,12 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Phase 4 Complete (Supabase + Express Backend + Next.js Frontend)**
+> **Project Status: Phase 5 Complete (Full-Stack Integration & Live Supabase Verification)**
 > - **Completed:**
 >   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema, `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
->   - **Phase 3 (Backend Foundation):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, Supabase auth middleware, health/readiness probes, and profile/documents/conversations read endpoints. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
->   - **Phase 4 (Frontend Application):** Next.js App Router + TypeScript + Tailwind CSS + shadcn/ui-style primitives in [`apps/web/`](apps/web/) with landing page, Supabase Auth (`/login`, `/signup`), protected dashboard shell, documents library, PDF upload UI, chat workspace with citation inspection, chat history, and settings. See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
-> - **Planned / Pending:** Backend PDF extraction & local embedding pipeline (`POST /api/documents/upload`), document/conversation deletion endpoints, Groq RAG chat endpoint (`POST /api/chat`), and Vercel/Render deployments.
+>   - **Phase 3 & 5 (Backend & Integration):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, Supabase auth middleware, health/readiness probes, profile CRUD, PDF upload (`POST /api/documents/upload` to private Storage with rollback cleanup), document listing/details/deletion, and conversation listing/creation/deletion/messages. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
+>   - **Phase 4 & 5 (Frontend Integration):** Next.js App Router + TypeScript + Tailwind CSS in [`apps/web/`](apps/web/) integrated end-to-end with Supabase Auth (`/login`, `/signup`) and Express APIs (`/dashboard`, `/documents`, `/documents/upload`, `/chat`, `/history`, `/settings`). See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
+> - **Planned / Pending:** PDF.js text extraction & local Transformers.js embeddings, document version replacement (`POST /api/documents/:documentId/versions`), Groq + pgvector RAG chat (`POST /api/chat`), and Vercel/Render deployments.
 
 ---
 

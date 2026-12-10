@@ -36,13 +36,11 @@ export default function DocumentUploadPage() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [activeStageIndex, setActiveStageIndex] = useState<number>(-1);
-  const [reservedNotice, setReservedNotice] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   function handleFileSelection(file: File | null) {
     setValidationError(null);
-    setReservedNotice(null);
     setUploadSuccess(null);
     setUploadError(null);
     setActiveStageIndex(-1);
@@ -73,7 +71,6 @@ export default function DocumentUploadPage() {
     setSelectedFile(null);
     setTitle('');
     setValidationError(null);
-    setReservedNotice(null);
     setUploadSuccess(null);
     setUploadError(null);
     setActiveStageIndex(-1);
@@ -87,7 +84,6 @@ export default function DocumentUploadPage() {
 
     setUploading(true);
     setUploadError(null);
-    setReservedNotice(null);
     setUploadSuccess(null);
     setActiveStageIndex(0);
 
@@ -96,16 +92,10 @@ export default function DocumentUploadPage() {
         title: title.trim() || selectedFile.name,
       });
 
-      if (!result.supported) {
-        setActiveStageIndex(-1);
-        setReservedNotice(
-          `${result.message}. Your file passed client-side PDF & size validation, and will be processed once the upload pipeline is enabled.`,
-        );
-        return;
-      }
-
-      setActiveStageIndex(PIPELINE_STAGES.length - 1);
-      setUploadSuccess(`"${result.document?.title ?? selectedFile.name}" uploaded successfully.`);
+      setActiveStageIndex(1);
+      setUploadSuccess(
+        `"${result.document.title}" (v${result.version.version_number}) was uploaded to private storage. Status: ${result.document.processing_status} (text extraction & embeddings will run in the RAG phase).`,
+      );
     } catch (err) {
       setActiveStageIndex(-1);
       setUploadError(err instanceof Error ? err.message : 'Upload failed.');
@@ -143,15 +133,14 @@ export default function DocumentUploadPage() {
         </Alert>
       ) : null}
 
-      {reservedNotice ? (
-        <Alert variant="warning" title="Upload pipeline pending (Phase 4/Ingestion)">
-          {reservedNotice}
-        </Alert>
-      ) : null}
-
       {uploadSuccess ? (
-        <Alert variant="success" title="Upload complete">
-          {uploadSuccess}
+        <Alert variant="success" title="Uploaded to private storage">
+          <div className="space-y-2">
+            <p>{uploadSuccess}</p>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/documents">View in Document Library</Link>
+            </Button>
+          </div>
         </Alert>
       ) : null}
 
