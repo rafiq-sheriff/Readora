@@ -3,9 +3,11 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Phase 2 Complete (Supabase Infrastructure Configured)**
-> - **Completed:** Supabase PostgreSQL schema (`profiles`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`), `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`) + Storage policies, and versioned SQL migrations in [`supabase/migrations/`](supabase/migrations/). Detailed schema docs are in [`docs/database-architecture.md`](docs/database-architecture.md).
-> - **Planned / Pending:** Next.js frontend (`apps/web`), Express backend (`apps/api`), shared packages, automated tests, and Vercel/Render deployments. All API endpoints and CLI commands below remain proposed until implemented.
+> **Project Status: Phase 3 Complete (Supabase + Express Backend Foundation)**
+> - **Completed:**
+>   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema (`profiles`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`), `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
+>   - **Phase 3 (Backend Foundation):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod env/request validation, Helmet, strict CORS, Pino structured logging, request IDs, Supabase user-scoped & admin clients, JWT auth middleware, health/readiness probes, profile/documents/conversations read endpoints, and Vitest + Supertest tests. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
+> - **Planned / Pending:** PDF upload/extraction/embedding pipeline (Phase 4), Groq RAG chat pipeline (Phase 5), Next.js frontend (`apps/web`), and Vercel/Render deployments.
 
 ---
 
@@ -415,36 +417,59 @@ erDiagram
 
 ---
 
-## 9. API Architecture (Proposed)
+## 9. API Architecture
 
-> [!NOTE]
-> All endpoints below are **proposed** and not yet implemented.
+See [`docs/backend-architecture.md`](docs/backend-architecture.md) for the request lifecycle, middleware pipeline, and Supabase client strategy.
+
+### Standard Response Format
+
+**Success:**
+```json
+{
+  "success": true,
+  "message": "Request completed successfully",
+  "data": {},
+  "requestId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+**Error:**
+```json
+{
+  "success": false,
+  "message": "A useful error message",
+  "error": {
+    "code": "ERROR_CODE",
+    "details": []
+  },
+  "requestId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
 
 ### Authentication
-Authentication is handled by **Supabase Auth**. Protected Express routes require an `Authorization: Bearer <supabase_access_token>` header.
+Authentication is handled by **Supabase Auth**. Protected Express routes require an `Authorization: Bearer <supabase_access_token>` header verified via `supabaseAdmin.auth.getUser(token)`.
 
-### Health
+### Implemented Endpoints (Phase 3)
 | Method | Endpoint | Auth | Purpose & Expected Behavior |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Public | Returns service health status, uptime, and basic dependency readiness (without exposing secrets). |
+| `GET` | `/api/health` | Public | Liveness probe returning `status: "healthy"`, timestamp, and environment. |
+| `GET` | `/api/health/ready` | Public | Readiness probe verifying Supabase database connectivity (`200` ready / `503` unavailable). |
+| `GET` | `/api/profile` | Required | Returns the authenticated user's profile from `public.profiles`. |
+| `PATCH` | `/api/profile` | Required | Updates `full_name` and/or `avatar_url` for the authenticated user. |
+| `GET` | `/api/documents` | Required | Lists the authenticated user's documents with pagination and optional `status` filter. |
+| `GET` | `/api/documents/:documentId` | Required | Returns a single owned document with its `active_version` metadata. |
+| `GET` | `/api/conversations` | Required | Lists the authenticated user's conversations with pagination. |
+| `GET` | `/api/conversations/:conversationId` | Required | Returns a single owned conversation. |
+| `GET` | `/api/conversations/:conversationId/messages` | Required | Returns paginated messages (and saved citations) for an owned conversation. |
 
-### Documents
+### Reserved & Planned Endpoints (Phase 4 & 5)
 | Method | Endpoint | Auth | Purpose & Expected Behavior |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/documents/upload` | Required | Accepts `multipart/form-data` PDF upload; validates file, stores in private bucket, creates document + v1 records, runs extraction/chunking/embedding, and returns document metadata. |
-| `GET` | `/api/documents` | Required | Lists all documents owned by the authenticated user along with their active version metadata and processing status. |
-| `GET` | `/api/documents/:documentId` | Required | Returns details and version history for a specific document owned by the user (403/404 if not owned). |
-| `DELETE` | `/api/documents/:documentId` | Required | Verifies ownership, deletes all stored PDF versions from Supabase Storage, and deletes the document plus all cascading versions, chunks, and embeddings. |
-| `POST` | `/api/documents/:documentId/versions` | Required | Uploads a newer PDF version for an existing document, processes it independently, and promotes it to `active_version_id` only upon success. |
-
-### Chat & Conversations
-| Method | Endpoint | Auth | Purpose & Expected Behavior |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/chat` | Required | Accepts a user question, optional `conversationId`, and optional `documentIds` filter; embeds question, retrieves active chunks via pgvector, calls Groq, persists messages + citations, and returns the grounded answer. |
-| `GET` | `/api/conversations` | Required | Lists all conversations owned by the authenticated user ordered by `updated_at`. |
-| `GET` | `/api/conversations/:conversationId` | Required | Returns metadata for a single conversation owned by the user. |
-| `GET` | `/api/conversations/:conversationId/messages` | Required | Returns ordered message history (including saved citations) for a conversation owned by the user. |
-| `DELETE` | `/api/conversations/:conversationId` | Required | Verifies ownership and deletes the conversation and all associated messages. |
+| `POST` | `/api/documents/upload` | Required | *(Reserved — returns `501`)* PDF validation (Multer), private Storage upload, extraction & embeddings. |
+| `DELETE` | `/api/documents/:documentId` | Required | *(Planned)* Deletes all stored PDF versions from Supabase Storage and cascades DB records. |
+| `POST` | `/api/documents/:documentId/versions` | Required | *(Planned)* Uploads a newer PDF version and promotes `active_version_id` upon completion. |
+| `POST` | `/api/chat` | Required | *(Reserved — returns `501`)* Embeds question, retrieves active chunks via pgvector, and generates grounded Groq answer. |
+| `DELETE` | `/api/conversations/:conversationId` | Required | *(Planned)* Deletes an owned conversation and all associated messages. |
 
 ---
 
@@ -553,12 +578,10 @@ GROQ_MODEL=llama-3.1-8b-instant
 - **Supabase Account** (for Auth, PostgreSQL + pgvector, and Storage)
 - **Groq Account & API Key**
 
-### Planned Local Setup
+### Local Setup & Backend Commands
 
-1. **Clone the repository and install dependencies** *(planned)*:
+1. **Install workspace dependencies**:
    ```bash
-   git clone <repository-url>
-   cd readora
    npm install
    ```
 
@@ -567,16 +590,21 @@ GROQ_MODEL=llama-3.1-8b-instant
    - All 9 SQL migrations in `supabase/migrations/` have been applied (tables, composite constraints, B-tree + HNSW indexes, `match_document_chunks` RPC, RLS policies, and `readora-documents` private Storage bucket + policies).
    - For a fresh environment, apply the migrations in `supabase/migrations/` in chronological order.
 
-3. **Configure Groq & Environment Variables**:
-   - Generate an API key in the Groq Console.
-   - Copy `.env.example` values into `apps/web/.env.local` and `apps/api/.env` and populate your credentials.
+3. **Configure Environment Variables**:
+   - Copy `apps/api/.env.example` to `apps/api/.env` and populate `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` (`GROQ_API_KEY` is reserved for Phase 5).
 
-4. **Start development servers** *(planned)*:
+4. **Backend Development, Testing & Build (`apps/api`)**:
    ```bash
-   # Start Express backend (port 4000)
-   npm run dev --workspace=apps/api
+   npm run dev:api        # Start Express API in watch mode (port 4000)
+   npm run typecheck:api  # Run TypeScript type checking
+   npm run lint:api       # Run ESLint
+   npm run test:api       # Run Vitest + Supertest suite
+   npm run build:api      # Compile TypeScript to apps/api/dist/
+   npm run start:api      # Run compiled production build
+   ```
 
-   # Start Next.js frontend (port 3000)
+5. **Start frontend** *(planned for Phase 6)*:
+   ```bash
    npm run dev --workspace=apps/web
    ```
 
