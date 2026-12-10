@@ -70,9 +70,10 @@ sequenceDiagram
 - Loaded lazily once per Node.js process (`initializeEmbeddingModel()`), shared across concurrent requests, and executed in batches (`batchSize = 16`) during ingestion.
 - **Resource Note:** Local ONNX inference uses ~200–400 MB RAM; small free-tier containers (e.g., Render 512 MB) should keep batch sizes conservative or upgrade memory for large PDFs.
 
-### pgvector Storage & Active Version Isolation
-- Stored in `public.document_chunks.embedding` (`extensions.vector(384)`) with an HNSW cosine index (`vector_cosine_ops`).
-- `public.match_document_chunks` (`SECURITY INVOKER`) filters strictly by `(SELECT auth.uid())`, `d.active_version_id = dc.version_id`, and `dv.processing_status = 'completed'`.
+### pgvector Hybrid Search & Active Version Isolation
+- Stored in `public.document_chunks.embedding` (`extensions.vector(384)`) with an HNSW cosine index (`vector_cosine_ops`), plus a generated English full-text `content_tsv` (`tsvector`) column with a GIN index (`202612100010_add_hybrid_search.sql`).
+- [query-rewriter.service.ts](file:///d:/rafiq/Interview%20Tasks/ViralLens%20Assignment/Readora/apps/api/src/services/rag/query-rewriter.service.ts) strips conversational filler and expands general-purpose domain concepts (e.g., education, experience, skills, leave policy) locally in <1 ms—preserving the original user question for Groq answer generation.
+- `public.hybrid_match_document_chunks` (`SECURITY INVOKER`) combines dense pgvector cosine similarity with English-stemmed `OR` full-text keyword ranking using **Reciprocal Rank Fusion (RRF)** (`rrf_k = 60`), while filtering strictly by `(SELECT auth.uid())`, `d.active_version_id = dc.version_id`, and `dv.processing_status = 'completed'`.
 - Uploading a new version (`POST /api/documents/:documentId/versions`) processes the new version independently and promotes `documents.active_version_id` **only after** all chunks and embeddings succeed. Failed `v2` uploads leave `v1` active.
 
 ### Groq Answer Generation, Citations & Prompt Injection Defense

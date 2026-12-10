@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { chunkExtractedPages } from '../src/services/documents/chunker.service.js';
 import { extractPdfPages } from '../src/services/documents/pdf-extractor.service.js';
 import { validateAndBuildCitations } from '../src/services/ai/groq.service.js';
+import { rewriteRetrievalQuery } from '../src/services/rag/query-rewriter.service.js';
 import type { RetrievedChunk } from '../src/services/rag/retrieval.service.js';
 
 /**
@@ -203,5 +204,23 @@ describe('RAG Pipeline Unit Tests', () => {
     ).rejects.toMatchObject({ statusCode: 500, code: 'INVALID_AI_OUTPUT' });
 
     vi.doUnmock('groq-sdk');
+  });
+
+  it('rewrites natural-language education and skills questions cleanly without altering intent', () => {
+    const edu = rewriteRetrievalQuery('What is his education qualification?');
+    expect(edu.matchedIntentLabels).toContain('education');
+    expect(edu.keywordQuery).toContain('education');
+    expect(edu.keywordQuery).toContain('university');
+    expect(edu.keywordQuery).toContain('degree');
+    expect(edu.originalQuestion).toBe('What is his education qualification?');
+
+    const skills = rewriteRetrievalQuery('What technologies does he know?');
+    expect(skills.matchedIntentLabels).toContain('skills');
+    expect(skills.keywordQuery).toContain('technical');
+    expect(skills.keywordQuery).toContain('frameworks');
+
+    const unknown = rewriteRetrievalQuery('What is the CEO personal phone number?');
+    expect(unknown.matchedIntentLabels).toEqual([]);
+    expect(unknown.keywordQuery).toBe('CEO personal phone number');
   });
 });

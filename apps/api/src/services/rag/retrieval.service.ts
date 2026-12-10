@@ -1,7 +1,9 @@
 import { env } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { createUserSupabaseClient } from '../../config/supabase.js';
 import { AppError } from '../../utils/app-error.js';
 import { formatPgVector, generateEmbedding } from '../embeddings/embedding.service.js';
+import { rewriteRetrievalQuery } from './query-rewriter.service.js';
 
 export interface RetrievedChunk {
   chunkId: string;
@@ -14,9 +16,11 @@ export interface RetrievedChunk {
   pageNumber: number | null;
   metadata: Record<string, unknown>;
   similarity: number;
+  keywordRank?: number;
+  rrfScore?: number;
 }
 
-interface RawMatchRow {
+interface RawHybridMatchRow {
   chunk_id: string;
   document_id: string;
   document_title: string;
@@ -27,6 +31,8 @@ interface RawMatchRow {
   page_number: number | null;
   metadata: Record<string, unknown> | null;
   similarity: number;
+  keyword_rank: number;
+  rrf_score: number;
 }
 
 export interface RetrieveChunksInput {
@@ -37,6 +43,9 @@ export interface RetrieveChunksInput {
   topK?: number;
   similarityThreshold?: number;
 }
+
+// Minimum semantic floor even when a keyword match exists, to prevent off-topic keyword noise
+const MIN_HYBRID_SEMANTIC_FLOOR = 0.12;
 
 export async function retrieveRelevantChunks(
   input: RetrieveChunksInput,
@@ -55,18 +64,21 @@ export async function retrieveRelevantChunks(
       throw AppError.internal('Failed to verify selected documents', 'DATABASE_ERROR');
     }
 
-    const foundDocs = (docs as Array<{
-      id: string;
-      processing_status: string;
-      active_version_id: string | null;
-    }>) ?? [];
+    const foundDocs =
+      (docs as Array<{
+        id: string;
+        processing_status: string;
+        active_version_id: string | null;
+      }>) ?? [];
 
     if (foundDocs.length !== documentIds.length) {
       throw AppError.notFound('One or more selected documents were not found', 'DOCUMENT_NOT_FOUND');
     }
 
     const stillProcessing = foundDocs.some(
-      (d) => !d.active_version_id && (d.processing_status === 'pending' || d.processing_status === 'processing'),
+      (d) =>
+        !d.active_version_id &&
+        (d.processing_status === 'pending' || d.processing_status === 'processing'),
     );
     if (stillProcessing) {
       throw AppError.conflict(
@@ -76,27 +88,41 @@ export async function retrieveRelevantChunks(
     }
   }
 
-  const queryVector = await generateEmbedding(question);
+  const rewritten = rewriteRetrievalQuery(question);
+  const queryVector = await generateEmbedding(rewritten.embeddingQuery);
+  const similarityThreshold = input.similarityThreshold ?? env.SIMILARITY_THRESHOLD;
+  const matchCount = input.topK ?? env.RETRIEVAL_TOP_K;
 
-  const { data, error } = await supabase.rpc('match_document_chunks', {
+  const { data, error } = await supabase.rpc('hybrid_match_document_chunks', {
     query_embedding: formatPgVector(queryVector),
-    match_count: input.topK ?? env.RETRIEVAL_TOP_K,
-    match_threshold: input.similarityThreshold ?? env.SIMILARITY_THRESHOLD,
+    query_text: rewritten.keywordQuery,
+    match_count: matchCount,
+    similarity_threshold: similarityThreshold,
     filter_document_ids: documentIds && documentIds.length > 0 ? documentIds : null,
+    rrf_k: 60,
   });
 
   if (error) {
     throw AppError.internal('Failed to search document vectors', 'VECTOR_SEARCH_FAILED');
   }
 
-  const rows = (data as RawMatchRow[]) ?? [];
+  const rows = (data as RawHybridMatchRow[]) ?? [];
   const selected: RetrievedChunk[] = [];
   let totalChars = 0;
 
   for (const row of rows) {
+    const passesVector = row.similarity >= similarityThreshold;
+    const passesHybridKeyword =
+      row.keyword_rank > 0 && row.similarity >= MIN_HYBRID_SEMANTIC_FLOOR;
+
+    if (!passesVector && !passesHybridKeyword) {
+      continue;
+    }
+
     if (totalChars + row.content.length > env.MAX_CONTEXT_CHARS && selected.length > 0) {
       break;
     }
+
     selected.push({
       chunkId: row.chunk_id,
       documentId: row.document_id,
@@ -108,9 +134,29 @@ export async function retrieveRelevantChunks(
       pageNumber: row.page_number,
       metadata: row.metadata ?? {},
       similarity: row.similarity,
+      keywordRank: row.keyword_rank,
+      rrfScore: row.rrf_score,
     });
     totalChars += row.content.length;
   }
+
+  logger.info(
+    {
+      originalQuestionLength: question.length,
+      matchedIntents: rewritten.matchedIntentLabels,
+      rewrittenKeywordQuery: rewritten.keywordQuery,
+      retrievedCount: selected.length,
+      chunks: selected.map((c) => ({
+        chunkId: c.chunkId,
+        versionId: c.versionId,
+        pageNumber: c.pageNumber,
+        similarity: Number(c.similarity.toFixed(4)),
+        keywordRank: Number((c.keywordRank ?? 0).toFixed(4)),
+        rrfScore: Number((c.rrfScore ?? 0).toFixed(5)),
+      })),
+    },
+    'Hybrid RAG retrieval completed',
+  );
 
   return selected;
 }
