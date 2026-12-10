@@ -3,8 +3,9 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Architecture & Design Phase**
-> This `README.md` is the initial architecture and engineering specification for **Readora**. Application source code, database migrations, automated tests, and deployment configurations are **planned** and not yet implemented. All API endpoints, database schemas, folder structures, and CLI commands below represent the proposed design.
+> **Project Status: Phase 2 Complete (Supabase Infrastructure Configured)**
+> - **Completed:** Supabase PostgreSQL schema (`profiles`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`), `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`) + Storage policies, and versioned SQL migrations in [`supabase/migrations/`](supabase/migrations/). Detailed schema docs are in [`docs/database-architecture.md`](docs/database-architecture.md).
+> - **Planned / Pending:** Next.js frontend (`apps/web`), Express backend (`apps/api`), shared packages, automated tests, and Vercel/Render deployments. All API endpoints and CLI commands below remain proposed until implemented.
 
 ---
 
@@ -257,7 +258,7 @@ Readora separates a **Document** (the logical entity, e.g., *"Company Leave Poli
 ## 7. Database Architecture
 
 > [!NOTE]
-> The schema below is **proposed** and will be implemented in `supabase/migrations/`.
+> **Status: Implemented** in Supabase project `makueyvpaqjzebevwnhd` via [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md) for the full schema reference, ER diagram, RLS strategy, and deletion workflow.
 
 ```mermaid
 erDiagram
@@ -327,16 +328,19 @@ erDiagram
 
 1. **`profiles`**
    - `id` (`uuid`, PK, references `auth.users(id)` on delete cascade)
-   - `email` (`text`, not null)
+   - `email` (`text`)
    - `full_name` (`text`)
+   - `avatar_url` (`text`, nullable)
    - `created_at` (`timestamptz`, default `now()`)
+   - `updated_at` (`timestamptz`, default `now()`)
+   - Auto-populated on signup via `public.handle_new_user()` trigger on `auth.users`.
 
 2. **`documents`**
    - `id` (`uuid`, PK, default `gen_random_uuid()`)
-   - `user_id` (`uuid`, FK → `profiles(id)` on delete cascade, not null)
+   - `user_id` (`uuid`, FK → `auth.users(id)` on delete cascade, not null)
    - `title` (`text`, not null)
-   - `storage_path` (`text` — path of the current/initial file in Supabase Storage)
-   - `active_version_id` (`uuid`, nullable FK → `document_versions(id)` on delete set null; nullable initially while v1 is processing)
+   - `description` (`text`, nullable)
+   - `active_version_id` (`uuid`, nullable composite FK → `document_versions(id, document_id)` on delete set null)
    - `processing_status` (`text`, check in `('pending', 'processing', 'completed', 'failed')`)
    - `created_at` (`timestamptz`, default `now()`)
    - `updated_at` (`timestamptz`, default `now()`)
@@ -346,7 +350,11 @@ erDiagram
    - `document_id` (`uuid`, FK → `documents(id)` on delete cascade, not null)
    - `version_number` (`integer`, not null, unique per `(document_id, version_number)`)
    - `storage_path` (`text`, not null)
+   - `original_filename` (`text`, not null)
+   - `file_size` (`bigint`, nullable)
+   - `mime_type` (`text`, nullable)
    - `processing_status` (`text`, check in `('pending', 'processing', 'completed', 'failed')`)
+   - `error_message` (`text`, nullable)
    - `created_at` (`timestamptz`, default `now()`)
    - `activated_at` (`timestamptz`, nullable)
 
@@ -354,25 +362,25 @@ erDiagram
    - `id` (`uuid`, PK, default `gen_random_uuid()`)
    - `document_id` (`uuid`, FK → `documents(id)` on delete cascade, not null)
    - `version_id` (`uuid`, FK → `document_versions(id)` on delete cascade, not null)
-   - `user_id` (`uuid`, FK → `profiles(id)` on delete cascade, not null)
-   - `chunk_index` (`integer`, not null)
+   - `user_id` (`uuid`, FK → `auth.users(id)` on delete cascade, not null)
+   - `chunk_index` (`integer`, not null, unique per `(version_id, chunk_index)`)
    - `content` (`text`, not null)
-   - `page_number` (`integer`, not null)
-   - `embedding` (`vector(384)`, not null)
+   - `page_number` (`integer`, nullable)
+   - `embedding` (`extensions.vector(384)`, not null)
    - `metadata` (`jsonb`, default `'{}'::jsonb`)
    - `created_at` (`timestamptz`, default `now()`)
 
 5. **`conversations`**
    - `id` (`uuid`, PK, default `gen_random_uuid()`)
-   - `user_id` (`uuid`, FK → `profiles(id)` on delete cascade, not null)
-   - `title` (`text`, not null)
+   - `user_id` (`uuid`, FK → `auth.users(id)` on delete cascade, not null)
+   - `title` (`text`, nullable)
    - `created_at` (`timestamptz`, default `now()`)
    - `updated_at` (`timestamptz`, default `now()`)
 
 6. **`messages`**
    - `id` (`uuid`, PK, default `gen_random_uuid()`)
    - `conversation_id` (`uuid`, FK → `conversations(id)` on delete cascade, not null)
-   - `user_id` (`uuid`, FK → `profiles(id)` on delete cascade, not null)
+   - `user_id` (`uuid`, FK → `auth.users(id)` on delete cascade, not null)
    - `role` (`text`, check in `('user', 'assistant')`, not null)
    - `content` (`text`, not null)
    - `citations` (`jsonb`, default `'[]'::jsonb`)
@@ -554,11 +562,10 @@ GROQ_MODEL=llama-3.1-8b-instant
    npm install
    ```
 
-2. **Create and configure Supabase**:
-   - Create a new project in the Supabase Dashboard.
-   - Enable the `vector` (`pgvector`) extension in **Database → Extensions**.
-   - Apply the SQL migrations in `supabase/migrations/` (creating tables, indexes, RLS policies, and vector search RPC functions).
-   - Create a **private** Storage bucket (e.g., `documents`) with public access disabled.
+2. **Supabase Setup (Completed for Project `makueyvpaqjzebevwnhd`)**:
+   - `pgvector` (`vector` v0.8.2) is enabled in the `extensions` schema.
+   - All 9 SQL migrations in `supabase/migrations/` have been applied (tables, composite constraints, B-tree + HNSW indexes, `match_document_chunks` RPC, RLS policies, and `readora-documents` private Storage bucket + policies).
+   - For a fresh environment, apply the migrations in `supabase/migrations/` in chronological order.
 
 3. **Configure Groq & Environment Variables**:
    - Generate an API key in the Groq Console.
