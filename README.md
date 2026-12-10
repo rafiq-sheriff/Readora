@@ -3,11 +3,12 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Phase 3 Complete (Supabase + Express Backend Foundation)**
+> **Project Status: Phase 4 Complete (Supabase + Express Backend + Next.js Frontend)**
 > - **Completed:**
->   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema (`profiles`, `documents`, `document_versions`, `document_chunks`, `conversations`, `messages`), `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
->   - **Phase 3 (Backend Foundation):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod env/request validation, Helmet, strict CORS, Pino structured logging, request IDs, Supabase user-scoped & admin clients, JWT auth middleware, health/readiness probes, profile/documents/conversations read endpoints, and Vitest + Supertest tests. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
-> - **Planned / Pending:** PDF upload/extraction/embedding pipeline (Phase 4), Groq RAG chat pipeline (Phase 5), Next.js frontend (`apps/web`), and Vercel/Render deployments.
+>   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema, `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
+>   - **Phase 3 (Backend Foundation):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, Supabase auth middleware, health/readiness probes, and profile/documents/conversations read endpoints. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
+>   - **Phase 4 (Frontend Application):** Next.js App Router + TypeScript + Tailwind CSS + shadcn/ui-style primitives in [`apps/web/`](apps/web/) with landing page, Supabase Auth (`/login`, `/signup`), protected dashboard shell, documents library, PDF upload UI, chat workspace with citation inspection, chat history, and settings. See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
+> - **Planned / Pending:** Backend PDF extraction & local embedding pipeline (`POST /api/documents/upload`), document/conversation deletion endpoints, Groq RAG chat endpoint (`POST /api/chat`), and Vercel/Render deployments.
 
 ---
 
@@ -603,9 +604,15 @@ GROQ_MODEL=llama-3.1-8b-instant
    npm run start:api      # Run compiled production build
    ```
 
-5. **Start frontend** *(planned for Phase 6)*:
+5. **Frontend Development, Testing & Build (`apps/web`)**:
+   - Copy `apps/web/.env.example` to `apps/web/.env.local` and set `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
    ```bash
-   npm run dev --workspace=apps/web
+   npm run dev:web        # Start Next.js dev server (port 3000)
+   npm run typecheck:web  # Run TypeScript type checking
+   npm run lint:web       # Run ESLint
+   npm run test:web       # Run Vitest + React Testing Library suite
+   npm run build:web      # Build Next.js production bundle
+   npm run start:web      # Start Next.js production server
    ```
 
 ### Planned Production Deployment
