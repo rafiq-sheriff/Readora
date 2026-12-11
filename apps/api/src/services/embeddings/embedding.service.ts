@@ -23,9 +23,18 @@ export function resolveRemoteHfModelId(): string {
   return HF_REMOTE_ALIASES[env.EMBEDDING_MODEL] ?? env.EMBEDDING_MODEL;
 }
 
-export function isRemoteEmbeddingEnabled(): boolean {
+export function isGeminiEmbeddingEnabled(): boolean {
+  const key = env.GEMINI_API_KEY?.trim();
+  return Boolean(key && key !== 'your-gemini-api-key');
+}
+
+export function isHfEmbeddingEnabled(): boolean {
   const token = env.HF_API_TOKEN?.trim();
   return Boolean(token && token !== 'your-hf-api-token');
+}
+
+export function isRemoteEmbeddingEnabled(): boolean {
+  return isGeminiEmbeddingEnabled() || isHfEmbeddingEnabled();
 }
 
 function l2Normalize(vec: number[]): number[] {
@@ -41,6 +50,106 @@ function l2Normalize(vec: number[]): number[] {
   const norm = Math.sqrt(sumSq);
   if (norm === 0) return vec;
   return vec.map((v) => v / norm);
+}
+
+async function generateGeminiEmbeddings(
+  texts: string[],
+  taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY',
+): Promise<number[][]> {
+  const apiKey = env.GEMINI_API_KEY!.trim();
+  const model = 'models/gemini-embedding-001';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/${model}:batchEmbedContents?key=${encodeURIComponent(apiKey)}`;
+
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          requests: texts.map((text) => ({
+            model,
+            content: { parts: [{ text }] },
+            taskType,
+            outputDimensionality: EMBEDDING_DIMENSIONS,
+          })),
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (err) {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1000 * attempt));
+        continue;
+      }
+      logger.error(
+        { err: err instanceof Error ? err.message : String(err), model },
+        'Gemini embedding request failed',
+      );
+      throw AppError.serviceUnavailable(
+        'Embedding service is temporarily unavailable',
+        'EMBEDDING_MODEL_UNAVAILABLE',
+      );
+    }
+
+    if ((response.status === 503 || response.status === 429) && attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      continue;
+    }
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
+      logger.error(
+        { status: response.status, model, errorBody: errorBody.slice(0, 300) },
+        'Gemini embedding API returned an error',
+      );
+      if (response.status === 401 || response.status === 403 || response.status === 400) {
+        throw AppError.serviceUnavailable(
+          'Embedding provider authentication or request failed. Verify GEMINI_API_KEY.',
+          'EMBEDDING_AUTH_FAILED',
+        );
+      }
+      if (response.status === 429) {
+        throw new AppError(
+          429,
+          'EMBEDDING_RATE_LIMIT',
+          'Embedding provider rate limit reached. Please wait a moment and try again.',
+        );
+      }
+      throw AppError.serviceUnavailable(
+        'Embedding provider failed to generate vectors',
+        'EMBEDDING_GENERATION_FAILED',
+      );
+    }
+
+    const payload = (await response.json()) as {
+      embeddings?: Array<{ values?: number[] }>;
+    };
+
+    if (!Array.isArray(payload.embeddings) || payload.embeddings.length !== texts.length) {
+      throw AppError.internal(
+        'Embedding provider returned unexpected response shape',
+        'EMBEDDING_GENERATION_FAILED',
+      );
+    }
+
+    return payload.embeddings.map((item) => {
+      if (!Array.isArray(item.values)) {
+        throw AppError.internal(
+          'Embedding provider returned non-vector row',
+          'EMBEDDING_DIMENSION_MISMATCH',
+        );
+      }
+      return l2Normalize(item.values);
+    });
+  }
+
+  throw AppError.serviceUnavailable(
+    'Embedding service is temporarily unavailable',
+    'EMBEDDING_MODEL_UNAVAILABLE',
+  );
 }
 
 async function generateRemoteHfEmbeddings(texts: string[]): Promise<number[][]> {
@@ -185,7 +294,12 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     throw AppError.badRequest('Cannot generate embedding for empty text', 'EMPTY_EMBEDDING_INPUT');
   }
 
-  if (isRemoteEmbeddingEnabled()) {
+  if (isGeminiEmbeddingEnabled()) {
+    const [vector] = await generateGeminiEmbeddings([trimmed], 'RETRIEVAL_QUERY');
+    return vector!;
+  }
+
+  if (isHfEmbeddingEnabled()) {
     const [vector] = await generateRemoteHfEmbeddings([trimmed]);
     return vector!;
   }
@@ -222,7 +336,18 @@ export async function generateEmbeddings(
     );
   }
 
-  if (isRemoteEmbeddingEnabled()) {
+  if (isGeminiEmbeddingEnabled()) {
+    const vectors: number[][] = [];
+    const geminiBatchSize = 20;
+    for (let i = 0; i < sanitized.length; i += geminiBatchSize) {
+      const batch = sanitized.slice(i, i + geminiBatchSize);
+      const batchVectors = await generateGeminiEmbeddings(batch, 'RETRIEVAL_DOCUMENT');
+      vectors.push(...batchVectors);
+    }
+    return vectors;
+  }
+
+  if (isHfEmbeddingEnabled()) {
     const vectors: number[][] = [];
     const remoteBatchSize = Math.max(1, Math.min(batchSize, 16));
     for (let i = 0; i < sanitized.length; i += remoteBatchSize) {

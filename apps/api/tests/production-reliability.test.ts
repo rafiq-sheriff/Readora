@@ -255,4 +255,38 @@ describe('Production Reliability & Deletion Integrity Tests', () => {
       process.env.HF_API_TOKEN = originalToken;
     }
   });
+
+  it('uses Gemini Embedding API with 384-dim L2 normalization when GEMINI_API_KEY is set', async () => {
+    vi.resetModules();
+    const originalGemini = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'AIzaTestKey123';
+
+    const rawVec = new Array(384).fill(3);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ embeddings: [{ values: rawVec }] }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { generateEmbedding, isGeminiEmbeddingEnabled, isRemoteEmbeddingEnabled } = await import(
+      '../src/services/embeddings/embedding.service.js'
+    );
+
+    expect(isGeminiEmbeddingEnabled()).toBe(true);
+    expect(isRemoteEmbeddingEnabled()).toBe(true);
+    const vec = await generateEmbedding('Helix AI project');
+    expect(vec).toHaveLength(384);
+
+    const norm = Math.sqrt(vec.reduce((acc, v) => acc + v * v, 0));
+    expect(norm).toBeCloseTo(1.0, 5);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+    if (originalGemini === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGemini;
+    }
+  });
 });

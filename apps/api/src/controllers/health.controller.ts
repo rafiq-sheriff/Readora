@@ -2,7 +2,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { supabaseAdmin } from '../config/supabase.js';
-import { isRemoteEmbeddingEnabled } from '../services/embeddings/embedding.service.js';
+import {
+  isGeminiEmbeddingEnabled,
+  isHfEmbeddingEnabled,
+} from '../services/embeddings/embedding.service.js';
 import { AppError } from '../utils/app-error.js';
 import { sendSuccess } from '../utils/api-response.js';
 
@@ -65,7 +68,11 @@ export async function getReadiness(
         dependencies: {
           supabase: 'connected',
           groq: groqConfigured ? 'configured' : 'unconfigured',
-          embeddings: isRemoteEmbeddingEnabled() ? 'huggingface-inference' : 'local-transformers',
+          embeddings: isGeminiEmbeddingEnabled()
+            ? 'gemini-embedding'
+            : isHfEmbeddingEnabled()
+              ? 'huggingface-inference'
+              : 'local-transformers',
         },
       },
       requestId: req.requestId,
