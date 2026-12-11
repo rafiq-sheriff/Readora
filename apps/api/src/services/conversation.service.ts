@@ -1,3 +1,4 @@
+import { logger } from '../config/logger.js';
 import { createUserSupabaseClient } from '../config/supabase.js';
 import type { PaginatedResult } from '../types/api.types.js';
 import type { ConversationRow, MessageRow } from '../types/database.types.js';
@@ -133,13 +134,28 @@ export async function deleteConversation(
   await getConversationById(userId, accessToken, conversationId);
 
   const supabase = createUserSupabaseClient(accessToken);
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from('conversations')
     .delete()
     .eq('id', conversationId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('id')
+    .maybeSingle<{ id: string }>();
 
   if (error) {
+    logger.error(
+      { conversationId, userId, err: error.message },
+      'Failed to delete conversation',
+    );
     throw AppError.internal('Failed to delete conversation', 'DATABASE_ERROR');
   }
+
+  if (!deleted) {
+    throw AppError.notFound('Conversation not found', 'CONVERSATION_NOT_FOUND');
+  }
+
+  logger.info(
+    { conversationId, userId },
+    'Conversation and associated messages permanently deleted',
+  );
 }

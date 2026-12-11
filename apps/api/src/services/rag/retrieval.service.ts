@@ -39,6 +39,7 @@ export interface RetrieveChunksInput {
   userId: string;
   accessToken: string;
   question: string;
+  resolvedQuestion?: string;
   documentIds?: string[];
   topK?: number;
   similarityThreshold?: number;
@@ -46,6 +47,20 @@ export interface RetrieveChunksInput {
 
 // Minimum semantic floor even when a keyword match exists, to prevent off-topic keyword noise
 const MIN_HYBRID_SEMANTIC_FLOOR = 0.12;
+
+function computeCoreTermOverlapRatio(content: string, coreTerms: string[]): number {
+  const meaningful = coreTerms
+    .map((t) => t.toLowerCase())
+    .filter((t) => t.length >= 2);
+  if (meaningful.length === 0) return 0;
+
+  const lower = content.toLowerCase();
+  let hits = 0;
+  for (const term of meaningful) {
+    if (lower.includes(term)) hits += 1;
+  }
+  return hits / meaningful.length;
+}
 
 export async function retrieveRelevantChunks(
   input: RetrieveChunksInput,
@@ -88,7 +103,7 @@ export async function retrieveRelevantChunks(
     }
   }
 
-  const rewritten = rewriteRetrievalQuery(question);
+  const rewritten = rewriteRetrievalQuery(question, input.resolvedQuestion);
   const queryVector = await generateEmbedding(rewritten.embeddingQuery);
   const similarityThreshold = input.similarityThreshold ?? env.SIMILARITY_THRESHOLD;
   const matchCount = input.topK ?? env.RETRIEVAL_TOP_K;
@@ -107,18 +122,32 @@ export async function retrieveRelevantChunks(
   }
 
   const rows = (data as RawHybridMatchRow[]) ?? [];
+  const filteredRows = rows
+    .filter((row) => {
+      const passesVector = row.similarity >= similarityThreshold;
+      const passesHybridKeyword =
+        row.keyword_rank > 0 && row.similarity >= MIN_HYBRID_SEMANTIC_FLOOR;
+      return passesVector || passesHybridKeyword;
+    })
+    .sort((a, b) => {
+      const aOverlap = computeCoreTermOverlapRatio(
+        `${a.document_title} ${a.content}`,
+        rewritten.coreTerms,
+      );
+      const bOverlap = computeCoreTermOverlapRatio(
+        `${b.document_title} ${b.content}`,
+        rewritten.coreTerms,
+      );
+      const aScore = (a.rrf_score ?? 0) + aOverlap * 0.015;
+      const bScore = (b.rrf_score ?? 0) + bOverlap * 0.015;
+      if (bScore !== aScore) return bScore - aScore;
+      return b.similarity - a.similarity;
+    });
+
   const selected: RetrievedChunk[] = [];
   let totalChars = 0;
 
-  for (const row of rows) {
-    const passesVector = row.similarity >= similarityThreshold;
-    const passesHybridKeyword =
-      row.keyword_rank > 0 && row.similarity >= MIN_HYBRID_SEMANTIC_FLOOR;
-
-    if (!passesVector && !passesHybridKeyword) {
-      continue;
-    }
-
+  for (const row of filteredRows) {
     if (totalChars + row.content.length > env.MAX_CONTEXT_CHARS && selected.length > 0) {
       break;
     }
@@ -143,6 +172,7 @@ export async function retrieveRelevantChunks(
   logger.info(
     {
       originalQuestionLength: question.length,
+      resolvedQuestionLength: rewritten.resolvedQuestion.length,
       matchedIntents: rewritten.matchedIntentLabels,
       rewrittenKeywordQuery: rewritten.keywordQuery,
       retrievedCount: selected.length,

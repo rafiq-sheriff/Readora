@@ -47,7 +47,7 @@ export function LoginForm() {
       }
 
       const nextPath = searchParams.get('next');
-      const target = nextPath && nextPath.startsWith('/') ? nextPath : '/dashboard';
+      const target = nextPath && nextPath.startsWith('/') ? nextPath : '/chat';
       router.push(target);
       router.refresh();
     } catch {

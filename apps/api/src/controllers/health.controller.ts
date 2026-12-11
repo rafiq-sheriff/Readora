@@ -34,6 +34,10 @@ export async function getReadiness(
       );
     }
 
+    const groqConfigured = Boolean(
+      env.GROQ_API_KEY?.trim() && env.GROQ_API_KEY.trim() !== 'your-groq-api-key',
+    );
+
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Readora API is ready',
@@ -42,6 +46,8 @@ export async function getReadiness(
         timestamp: new Date().toISOString(),
         dependencies: {
           supabase: 'connected',
+          groq: groqConfigured ? 'configured' : 'unconfigured',
+          embeddings: 'local-transformers',
         },
       },
       requestId: req.requestId,

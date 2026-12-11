@@ -88,7 +88,7 @@ export function MotionCard({
       whileHover={{ y: -2, transition: { duration: 0.18, ease: 'easeOut' } }}
       whileTap={{ scale: 0.994 }}
       className={cn(
-        'rounded-2xl border border-slate-200/80 bg-white/90 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.05)] backdrop-blur-sm transition-shadow duration-200 hover:border-slate-300/90 hover:shadow-[0_12px_28px_-10px_rgba(15,23,42,0.1)]',
+        'rounded-2xl border border-white/10 bg-white/[0.03] text-zinc-100 shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-md transition-colors duration-200 hover:border-[#800E8B]/45 hover:bg-white/[0.05] hover:shadow-[0_12px_36px_rgba(84,36,168,0.22)]',
         className,
       )}
       {...props}

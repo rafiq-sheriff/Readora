@@ -14,9 +14,23 @@ interface BucketEntry {
 
 export function createRateLimiter(options: RateLimitOptions) {
   const buckets = new Map<string, BucketEntry>();
+  let requestCounter = 0;
+
+  function pruneExpired(now: number): void {
+    for (const [k, entry] of buckets.entries()) {
+      if (entry.resetAt <= now) {
+        buckets.delete(k);
+      }
+    }
+  }
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const now = Date.now();
+    requestCounter += 1;
+    if (requestCounter % 100 === 0) {
+      pruneExpired(now);
+    }
+
     const subject = req.user?.id ?? req.ip ?? 'anonymous';
     const key = `${options.keyPrefix}:${subject}`;
 

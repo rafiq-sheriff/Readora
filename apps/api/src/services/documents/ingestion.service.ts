@@ -23,11 +23,50 @@ export interface ProcessVersionResult {
 }
 
 const activeVersionLocks = new Set<string>();
+const activeDocumentLocks = new Set<string>();
+const deletingDocumentIds = new Set<string>();
+
+export function markDocumentDeleting(documentId: string): void {
+  deletingDocumentIds.add(documentId);
+}
+
+export function clearDocumentDeleting(documentId: string): void {
+  deletingDocumentIds.delete(documentId);
+}
+
+export function isDocumentDeleting(documentId: string): boolean {
+  return deletingDocumentIds.has(documentId);
+}
+
+export function isDocumentProcessing(documentId: string): boolean {
+  return activeDocumentLocks.has(documentId);
+}
+
+async function assertDocumentStillActive(documentId: string, userId: string): Promise<void> {
+  if (isDocumentDeleting(documentId)) {
+    throw AppError.notFound('Document was deleted during processing', 'DOCUMENT_DELETED');
+  }
+
+  const { data: existingDoc, error } = await supabaseAdmin
+    .from('documents')
+    .select('id')
+    .eq('id', documentId)
+    .eq('user_id', userId)
+    .maybeSingle<{ id: string }>();
+
+  if (error || !existingDoc) {
+    throw AppError.notFound('Document was deleted during processing', 'DOCUMENT_DELETED');
+  }
+}
 
 export async function processDocumentVersion(
   input: ProcessVersionInput,
 ): Promise<ProcessVersionResult> {
   const { userId, documentId, versionId, storagePath } = input;
+
+  if (isDocumentDeleting(documentId)) {
+    throw AppError.notFound('Document is being deleted', 'DOCUMENT_DELETED');
+  }
 
   if (activeVersionLocks.has(versionId)) {
     throw AppError.conflict(
@@ -37,6 +76,7 @@ export async function processDocumentVersion(
   }
 
   activeVersionLocks.add(versionId);
+  activeDocumentLocks.add(documentId);
 
   try {
     // 1. Verify ownership and current document state
@@ -125,7 +165,9 @@ export async function processDocumentVersion(
       16,
     );
 
-    // 7. Clean up any prior chunks for this version (retry-safe) and insert new chunks
+    // 7. Verify document was not deleted mid-flight, clear prior chunks, and insert new chunks
+    await assertDocumentStillActive(documentId, userId);
+
     const { error: cleanupErr } = await supabaseAdmin
       .from('document_chunks')
       .delete()
@@ -153,6 +195,7 @@ export async function processDocumentVersion(
     }));
 
     for (let i = 0; i < rowsToInsert.length; i += CHUNK_INSERT_BATCH_SIZE) {
+      await assertDocumentStillActive(documentId, userId);
       const batch = rowsToInsert.slice(i, i + CHUNK_INSERT_BATCH_SIZE);
       const { error: insertErr } = await supabaseAdmin
         .from('document_chunks')
@@ -163,7 +206,9 @@ export async function processDocumentVersion(
       }
     }
 
-    // 8. Mark version completed & atomically promote documents.active_version_id
+    // 8. Final deletion check before activating version
+    await assertDocumentStillActive(documentId, userId);
+
     const nowIso = new Date().toISOString();
     const { error: verCompleteErr } = await supabaseAdmin
       .from('document_versions')
@@ -202,6 +247,23 @@ export async function processDocumentVersion(
       chunkCount: chunks.length,
     };
   } catch (err) {
+    const isDeletedMidFlight =
+      isDocumentDeleting(documentId) ||
+      (err instanceof AppError && err.code === 'DOCUMENT_DELETED');
+
+    if (isDeletedMidFlight) {
+      logger.info(
+        { documentId, versionId },
+        'Aborted document processing because document was deleted',
+      );
+      await supabaseAdmin
+        .from('document_chunks')
+        .delete()
+        .eq('version_id', versionId)
+        .eq('document_id', documentId);
+      throw err;
+    }
+
     const safeMsg =
       err instanceof AppError
         ? err.message
@@ -244,5 +306,6 @@ export async function processDocumentVersion(
     throw err;
   } finally {
     activeVersionLocks.delete(versionId);
+    activeDocumentLocks.delete(documentId);
   }
 }

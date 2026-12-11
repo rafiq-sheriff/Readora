@@ -42,13 +42,14 @@ export interface ApiRequestOptions {
   body?: unknown;
   requiresAuth?: boolean;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const { method = 'GET', body, requiresAuth = true, signal } = options;
+  const { method = 'GET', body, requiresAuth = true, signal, timeoutMs } = options;
   const headers = new Headers();
 
   if (requiresAuth) {
@@ -64,6 +65,23 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
 
+  const effectiveTimeoutMs = timeoutMs ?? (isFormData ? 120_000 : 45_000);
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, effectiveTimeoutMs);
+
+  const onExternalAbort = () => timeoutController.abort();
+  if (signal) {
+    if (signal.aborted) {
+      clearTimeout(timer);
+      throw new ApiClientError(499, 'REQUEST_ABORTED', 'Request was cancelled.');
+    }
+    signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
   let response: Response;
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -75,14 +93,26 @@ export async function apiRequest<T>(
           : isFormData
             ? (body as FormData)
             : JSON.stringify(body),
-      signal,
+      signal: timeoutController.signal,
     });
   } catch {
+    if (timedOut) {
+      throw new ApiClientError(
+        408,
+        'REQUEST_TIMEOUT',
+        'The request took too long to complete. Please try again.',
+      );
+    }
     throw new ApiClientError(
       503,
       'NETWORK_ERROR',
       'Unable to reach the Readora API server. Ensure the backend is running.',
     );
+  } finally {
+    clearTimeout(timer);
+    if (signal) {
+      signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 
   let parsed: ApiSuccessResponse<T> | ApiErrorResponse | null = null;

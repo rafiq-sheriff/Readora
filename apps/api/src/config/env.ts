@@ -26,7 +26,7 @@ const envSchema = z.object({
   // Chunking & RAG retrieval configuration
   CHUNK_SIZE: z.coerce.number().int().min(200).max(4000).default(1000),
   CHUNK_OVERLAP: z.coerce.number().int().min(0).max(1000).default(150),
-  RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
+  RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(8),
   SIMILARITY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.25),
   MAX_CONTEXT_CHARS: z.coerce.number().int().min(500).max(32000).default(8000),
 });

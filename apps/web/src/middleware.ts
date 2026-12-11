@@ -55,9 +55,9 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isAuthRoute && user) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = '/dashboard';
-    return NextResponse.redirect(dashboardUrl);
+    const chatUrl = request.nextUrl.clone();
+    chatUrl.pathname = '/chat';
+    return NextResponse.redirect(chatUrl);
   }
 
   return response;

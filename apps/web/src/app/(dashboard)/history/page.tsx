@@ -7,6 +7,7 @@ import {
   deleteConversationById,
   fetchConversations,
 } from '@/services/conversations.service';
+import { assignConversationToProject } from '@/lib/projects/project-store';
 import { formatDate } from '@/lib/utils/cn';
 import type { Conversation } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
@@ -69,12 +70,13 @@ export default function HistoryPage() {
     try {
       await deleteConversationById(deleteTarget.id);
       setConversations((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      assignConversationToProject(deleteTarget.id, null);
       setDeleteTarget(null);
     } catch (err) {
       setActionError(
         err instanceof Error
-          ? `${err.message} (DELETE /api/conversations/:conversationId is planned for a future phase.)`
-          : 'Conversation deletion is not yet available.',
+          ? err.message
+          : 'Failed to delete conversation. Please try again.',
       );
       setDeleteTarget(null);
     } finally {

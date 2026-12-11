@@ -1,8 +1,10 @@
 import { createUserSupabaseClient } from '../../config/supabase.js';
 import type { MessageCitation, MessageRow } from '../../types/database.types.js';
 import { AppError } from '../../utils/app-error.js';
-import { generateGroundedAnswer } from '../ai/groq.service.js';
+import { generateGroundedAnswer, resolveFollowUpWithGroq } from '../ai/groq.service.js';
 import * as conversationService from '../conversation.service.js';
+import { buildConversationalReply, classifyMessageIntent } from './intent.service.js';
+import { extractContextAnchor, needsContextualResolution } from './query-rewriter.service.js';
 import { retrieveRelevantChunks } from './retrieval.service.js';
 
 export interface AskQuestionInput {
@@ -38,7 +40,7 @@ export async function askQuestion(input: AskQuestionInput): Promise<AskQuestionR
       .eq('conversation_id', conversationId)
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
-      .limit(6);
+      .limit(8);
 
     history = (((recentMsgs as Array<{ role: 'user' | 'assistant'; content: string }>) ?? [])
       .reverse());
@@ -51,29 +53,53 @@ export async function askQuestion(input: AskQuestionInput): Promise<AskQuestionR
     conversationId = created.id;
   }
 
-  // 2. Retrieve relevant chunks from active versions owned by this user
-  const chunks = await retrieveRelevantChunks({
-    userId,
-    accessToken,
-    question,
-    documentIds,
-  });
+  // 2. Classify intent before touching document retrieval
+  const intentResult = classifyMessageIntent(question, history);
 
-  // 3. Generate grounded answer BEFORE saving messages so Groq failures don't leave partial state
   let answerText = INSUFFICIENT_CONTEXT_ANSWER;
   let citations: MessageCitation[] = [];
 
-  if (chunks.length > 0) {
-    const generated = await generateGroundedAnswer({
+  if (!intentResult.requiresRetrieval) {
+    // Handle greetings, thanks, capabilities, and small talk conversationally
+    answerText = buildConversationalReply(intentResult.intent);
+    citations = [];
+  } else {
+    // 3. Resolve follow-up pronouns/references from conversation history if needed
+    let resolvedQuestion: string | undefined;
+    if (needsContextualResolution(question, history)) {
+      const llmResolved = await resolveFollowUpWithGroq(question, history);
+      if (llmResolved) {
+        resolvedQuestion = llmResolved;
+      } else {
+        const anchor = extractContextAnchor(question, history);
+        if (anchor) {
+          resolvedQuestion = `${question} (${anchor})`;
+        }
+      }
+    }
+
+    // 4. Retrieve relevant chunks from active versions owned by this user
+    const chunks = await retrieveRelevantChunks({
+      userId,
+      accessToken,
       question,
-      chunks,
-      history,
+      resolvedQuestion,
+      documentIds,
     });
-    answerText = generated.answer;
-    citations = generated.citations;
+
+    // 5. Generate grounded answer BEFORE saving messages so Groq failures don't leave partial state
+    if (chunks.length > 0) {
+      const generated = await generateGroundedAnswer({
+        question,
+        chunks,
+        history,
+      });
+      answerText = generated.answer;
+      citations = generated.citations;
+    }
   }
 
-  // 4. Persist user message and assistant message
+  // 6. Persist user message and assistant message
   const { data: userMsg, error: userMsgErr } = await supabase
     .from('messages')
     .insert({

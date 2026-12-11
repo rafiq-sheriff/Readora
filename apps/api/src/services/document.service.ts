@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { logger } from '../config/logger.js';
 import { createUserSupabaseClient, supabaseAdmin } from '../config/supabase.js';
 import type { PaginatedResult } from '../types/api.types.js';
 import type {
@@ -9,7 +10,13 @@ import type {
 } from '../types/database.types.js';
 import { AppError } from '../utils/app-error.js';
 import type { ListDocumentsQuery } from '../validators/document.validator.js';
-import { processDocumentVersion, type ProcessVersionResult } from './documents/ingestion.service.js';
+import {
+  clearDocumentDeleting,
+  isDocumentProcessing,
+  markDocumentDeleting,
+  processDocumentVersion,
+  type ProcessVersionResult,
+} from './documents/ingestion.service.js';
 
 const STORAGE_BUCKET = 'readora-documents';
 const PDF_MAGIC_HEADER = '%PDF-';
@@ -373,6 +380,13 @@ export async function retryDocumentProcessing(
     throw AppError.notFound('Document not found', 'DOCUMENT_NOT_FOUND');
   }
 
+  if (isDocumentProcessing(documentId)) {
+    throw AppError.conflict(
+      'This document is already being processed. Please wait until processing finishes.',
+      'PROCESSING_IN_PROGRESS',
+    );
+  }
+
   const { data: failedVersion, error: verErr } = await supabase
     .from('document_versions')
     .select('id, storage_path, processing_status')
@@ -400,6 +414,17 @@ export async function retryDocumentProcessing(
   return { document: updatedDoc, processing };
 }
 
+async function removeStoragePathsWithRetry(paths: string[]): Promise<{ error: Error | null }> {
+  if (paths.length === 0) return { error: null };
+
+  const firstAttempt = await supabaseAdmin.storage.from(STORAGE_BUCKET).remove(paths);
+  if (!firstAttempt.error) return { error: null };
+
+  // One brief retry for transient Supabase Storage errors
+  const secondAttempt = await supabaseAdmin.storage.from(STORAGE_BUCKET).remove(paths);
+  return { error: secondAttempt.error ? new Error(secondAttempt.error.message) : null };
+}
+
 export async function deleteDocument(
   userId: string,
   accessToken: string,
@@ -423,42 +448,69 @@ export async function deleteDocument(
     throw AppError.notFound('Document not found', 'DOCUMENT_NOT_FOUND');
   }
 
-  // 2. Collect all storage paths across all versions of this document
-  const { data: versions, error: versionsError } = await supabase
-    .from('document_versions')
-    .select('storage_path')
-    .eq('document_id', documentId);
+  markDocumentDeleting(documentId);
 
-  if (versionsError) {
-    throw AppError.internal('Failed to inspect document versions for deletion', 'DATABASE_ERROR');
-  }
+  try {
+    // 2. Collect all storage paths across all versions of this document
+    const { data: versions, error: versionsError } = await supabase
+      .from('document_versions')
+      .select('storage_path')
+      .eq('document_id', documentId);
 
-  const paths = ((versions as Array<{ storage_path: string }>) ?? [])
-    .map((v) => v.storage_path)
-    .filter(Boolean);
-
-  // 3. Remove Storage objects first so DB deletion never leaves orphaned files
-  if (paths.length > 0) {
-    const { error: removeError } = await supabaseAdmin.storage
-      .from(STORAGE_BUCKET)
-      .remove(paths);
-
-    if (removeError) {
-      throw AppError.internal(
-        'Failed to remove document files from private storage',
-        'STORAGE_DELETE_FAILED',
-      );
+    if (versionsError) {
+      throw AppError.internal('Failed to inspect document versions for deletion', 'DATABASE_ERROR');
     }
-  }
 
-  // 4. Delete logical document (cascades to document_versions & document_chunks)
-  const { error: deleteError } = await supabase
-    .from('documents')
-    .delete()
-    .eq('id', documentId)
-    .eq('user_id', userId);
+    const paths = Array.from(
+      new Set(
+        ((versions as Array<{ storage_path: string }>) ?? [])
+          .map((v) => v.storage_path)
+          .filter(Boolean),
+      ),
+    );
 
-  if (deleteError) {
-    throw AppError.internal('Failed to delete document record', 'DATABASE_ERROR');
+    // 3. Remove Storage objects first so DB deletion never leaves orphaned files
+    if (paths.length > 0) {
+      const { error: removeError } = await removeStoragePathsWithRetry(paths);
+
+      if (removeError) {
+        logger.error(
+          { documentId, userId, pathCount: paths.length, err: removeError.message },
+          'Failed to remove document storage objects during deletion',
+        );
+        throw AppError.internal(
+          'Failed to remove document files from private storage. Please retry deletion.',
+          'STORAGE_DELETE_FAILED',
+        );
+      }
+    }
+
+    // 4. Delete logical document (cascades to document_versions & document_chunks)
+    const { data: deletedRow, error: deleteError } = await supabase
+      .from('documents')
+      .delete()
+      .eq('id', documentId)
+      .eq('user_id', userId)
+      .select('id')
+      .maybeSingle<{ id: string }>();
+
+    if (deleteError) {
+      logger.error(
+        { documentId, userId, err: deleteError.message },
+        'Failed to delete document record from database',
+      );
+      throw AppError.internal('Failed to delete document record', 'DATABASE_ERROR');
+    }
+
+    if (!deletedRow) {
+      throw AppError.notFound('Document not found', 'DOCUMENT_NOT_FOUND');
+    }
+
+    logger.info(
+      { documentId, userId, removedStorageFiles: paths.length },
+      'Document permanently deleted from database and storage',
+    );
+  } finally {
+    clearDocumentDeleting(documentId);
   }
 }

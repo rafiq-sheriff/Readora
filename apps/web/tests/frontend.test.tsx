@@ -85,7 +85,7 @@ describe('Readora Frontend Suite', () => {
     const authReq = new NextRequest('http://localhost:3000/login');
     const authRes = await middleware(authReq);
     expect(authRes.status).toBe(307);
-    expect(authRes.headers.get('location')).toContain('/dashboard');
+    expect(authRes.headers.get('location')).toContain('/chat');
   });
 
   it('5. renders dashboard statistics from backend APIs', async () => {

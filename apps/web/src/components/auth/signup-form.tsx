@@ -62,7 +62,7 @@ export function SignupForm() {
         return;
       }
 
-      router.push('/dashboard');
+      router.push('/chat');
       router.refresh();
     } catch {
       setServerError('Unable to create account right now. Please try again.');
