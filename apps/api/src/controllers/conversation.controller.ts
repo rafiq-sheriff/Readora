@@ -125,10 +125,11 @@ export async function handleChat(
   next: NextFunction,
 ): Promise<Response | void> {
   try {
-    const { question, conversationId, documentIds } = req.body as {
+    const { question, conversationId, documentIds, versionId } = req.body as {
       question: string;
       conversationId?: string;
       documentIds?: string[];
+      versionId?: string;
     };
 
     const result = await askQuestion({
@@ -137,6 +138,7 @@ export async function handleChat(
       question,
       conversationId,
       documentIds,
+      versionId,
     });
 
     return sendSuccess(res, {

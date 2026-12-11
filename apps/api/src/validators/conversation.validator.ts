@@ -21,6 +21,7 @@ export const chatRequestBodySchema = z
     question: z.string().trim().min(1).max(4000),
     conversationId: z.string().uuid().optional(),
     documentIds: z.array(z.string().uuid()).max(20).optional(),
+    versionId: z.string().uuid().optional(),
   })
   .strict();
 

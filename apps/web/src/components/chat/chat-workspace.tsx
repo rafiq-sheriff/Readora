@@ -79,6 +79,21 @@ const CARD_META = [
   },
 ];
 
+function parseDocumentSelection(value: string): {
+  documentId?: string;
+  versionId?: string;
+} {
+  if (!value) return {};
+  if (value.startsWith('ver:')) {
+    const [, docId, verId] = value.split(':');
+    return {
+      documentId: docId || undefined,
+      versionId: verId || undefined,
+    };
+  }
+  return { documentId: value };
+}
+
 export function ChatWorkspace() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -198,9 +213,15 @@ export function ChatWorkspace() {
     return conversations.filter((c) => assignments[c.id] === activeProject.id);
   }, [conversations, assignments, activeProject]);
 
-  const selectedDocument = documents.find((d) => d.id === selectedDocumentId);
+  const parsedSelection = parseDocumentSelection(selectedDocumentId);
+  const selectedDocument = documents.find((d) => d.id === parsedSelection.documentId);
+  const selectedVersion =
+    parsedSelection.versionId && selectedDocument?.versions
+      ? selectedDocument.versions.find((v) => v.id === parsedSelection.versionId)
+      : undefined;
   const isSelectedDocProcessing =
     selectedDocument &&
+    !parsedSelection.versionId &&
     !selectedDocument.active_version_id &&
     (selectedDocument.processing_status === 'pending' ||
       selectedDocument.processing_status === 'processing');
@@ -235,7 +256,8 @@ export function ChatWorkspace() {
       const result = await sendChatQuestion({
         question: trimmed,
         conversationId: activeConversationId,
-        documentIds: selectedDocumentId ? [selectedDocumentId] : undefined,
+        documentIds: parsedSelection.documentId ? [parsedSelection.documentId] : undefined,
+        versionId: parsedSelection.versionId,
       });
 
       if (!activeConversationId && result.conversationId) {
@@ -349,11 +371,36 @@ export function ChatWorkspace() {
                   <option value="" className="bg-[#0e0b16] text-white">
                     All Active Documents
                   </option>
-                  {documents.map((doc) => (
-                    <option key={doc.id} value={doc.id} className="bg-[#0e0b16] text-white">
-                      {doc.title}
-                    </option>
-                  ))}
+                  {documents.map((doc) => {
+                    const completedVersions = (doc.versions ?? [])
+                      .filter((v) => v.processing_status === 'completed')
+                      .sort((a, b) => a.version_number - b.version_number);
+
+                    if (completedVersions.length > 1) {
+                      return (
+                        <optgroup key={doc.id} label={doc.title} className="bg-[#0e0b16] text-zinc-400">
+                          {completedVersions.map((ver) => (
+                            <option
+                              key={ver.id}
+                              value={`ver:${doc.id}:${ver.id}`}
+                              className="bg-[#0e0b16] text-white"
+                            >
+                              {doc.title} · v{ver.version_number}
+                              {ver.id === doc.active_version_id ? ' (Active)' : ''}
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    }
+
+                    const singleVer = completedVersions[0] ?? doc.active_version;
+                    return (
+                      <option key={doc.id} value={doc.id} className="bg-[#0e0b16] text-white">
+                        {doc.title}
+                        {singleVer ? ` · v${singleVer.version_number}` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -402,7 +449,7 @@ export function ChatWorkspace() {
           <span className="truncate text-xs font-medium text-zinc-300">
             {activeConversation?.title ||
               (selectedDocument
-                ? selectedDocument.title
+                ? `${selectedDocument.title}${selectedVersion ? ` · v${selectedVersion.version_number}` : ''}`
                 : activeProject
                   ? 'New Project Chat'
                   : 'New Document Chat')}

@@ -99,6 +99,7 @@ export async function listDocuments(
       updated_at: row.updated_at,
       active_version: activeVersion,
       latest_version: latestVersion,
+      versions: sorted,
     };
   });
 
@@ -160,6 +161,7 @@ export async function getDocumentById(
     ...doc,
     active_version: activeVersion,
     latest_version: versionList[0] ?? null,
+    versions: versionList,
   };
 }
 

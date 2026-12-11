@@ -69,6 +69,7 @@ export interface DocumentItem {
   updated_at: string;
   active_version?: DocumentVersion | null;
   latest_version?: DocumentVersion | null;
+  versions?: DocumentVersion[];
 }
 
 export interface Conversation {

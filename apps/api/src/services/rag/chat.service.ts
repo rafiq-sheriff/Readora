@@ -13,6 +13,7 @@ export interface AskQuestionInput {
   question: string;
   conversationId?: string;
   documentIds?: string[];
+  versionId?: string;
 }
 
 export interface AskQuestionResult {
@@ -25,7 +26,7 @@ const INSUFFICIENT_CONTEXT_ANSWER =
   'I could not find enough information in your uploaded documents to answer this question.';
 
 export async function askQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
-  const { userId, accessToken, question, documentIds } = input;
+  const { userId, accessToken, question, documentIds, versionId } = input;
   const supabase = createUserSupabaseClient(accessToken);
 
   // 1. Verify existing conversation ownership or create a new conversation
@@ -78,13 +79,14 @@ export async function askQuestion(input: AskQuestionInput): Promise<AskQuestionR
       }
     }
 
-    // 4. Retrieve relevant chunks from active versions owned by this user
+    // 4. Retrieve relevant chunks from active versions (or explicit versionId) owned by this user
     const chunks = await retrieveRelevantChunks({
       userId,
       accessToken,
       question,
       resolvedQuestion,
       documentIds,
+      versionId,
     });
 
     // 5. Generate grounded answer BEFORE saving messages so Groq failures don't leave partial state

@@ -5,6 +5,7 @@ export interface SendChatQuestionParams {
   question: string;
   conversationId?: string;
   documentIds?: string[];
+  versionId?: string;
 }
 
 export interface SendChatResult {
@@ -24,6 +25,7 @@ export async function sendChatQuestion(
       ...(params.documentIds && params.documentIds.length > 0
         ? { documentIds: params.documentIds }
         : {}),
+      ...(params.versionId ? { versionId: params.versionId } : {}),
     },
   });
 }

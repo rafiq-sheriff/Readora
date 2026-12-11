@@ -41,6 +41,7 @@ export interface RetrieveChunksInput {
   question: string;
   resolvedQuestion?: string;
   documentIds?: string[];
+  versionId?: string;
   topK?: number;
   similarityThreshold?: number;
 }
@@ -65,10 +66,53 @@ function computeCoreTermOverlapRatio(content: string, coreTerms: string[]): numb
 export async function retrieveRelevantChunks(
   input: RetrieveChunksInput,
 ): Promise<RetrievedChunk[]> {
-  const { userId, accessToken, question, documentIds } = input;
+  const { userId, accessToken, question, documentIds, versionId } = input;
   const supabase = createUserSupabaseClient(accessToken);
+  let effectiveDocumentIds = documentIds;
 
-  if (documentIds && documentIds.length > 0) {
+  if (versionId) {
+    if (documentIds && documentIds.length > 1) {
+      throw AppError.badRequest(
+        'versionId can only be used with a single document',
+        'INVALID_VERSION_SCOPE',
+      );
+    }
+
+    const { data: ver, error: verErr } = await supabase
+      .from('document_versions')
+      .select('id, document_id, processing_status, documents!inner(id, user_id)')
+      .eq('id', versionId)
+      .eq('documents.user_id', userId)
+      .maybeSingle<{
+        id: string;
+        document_id: string;
+        processing_status: string;
+      }>();
+
+    if (verErr) {
+      throw AppError.internal('Failed to verify selected document version', 'DATABASE_ERROR');
+    }
+
+    if (!ver || (documentIds && documentIds.length === 1 && ver.document_id !== documentIds[0])) {
+      throw AppError.notFound('Selected document version was not found', 'VERSION_NOT_FOUND');
+    }
+
+    if (ver.processing_status === 'pending' || ver.processing_status === 'processing') {
+      throw AppError.conflict(
+        'Selected document version is still processing. Please wait until processing completes.',
+        'DOCUMENT_STILL_PROCESSING',
+      );
+    }
+
+    if (ver.processing_status !== 'completed') {
+      throw AppError.badRequest(
+        'Selected document version failed processing and cannot be queried.',
+        'VERSION_NOT_READY',
+      );
+    }
+
+    effectiveDocumentIds = [ver.document_id];
+  } else if (documentIds && documentIds.length > 0) {
     const { data: docs, error: docErr } = await supabase
       .from('documents')
       .select('id, processing_status, active_version_id')
@@ -113,8 +157,10 @@ export async function retrieveRelevantChunks(
     query_text: rewritten.keywordQuery,
     match_count: matchCount,
     similarity_threshold: similarityThreshold,
-    filter_document_ids: documentIds && documentIds.length > 0 ? documentIds : null,
+    filter_document_ids:
+      effectiveDocumentIds && effectiveDocumentIds.length > 0 ? effectiveDocumentIds : null,
     rrf_k: 60,
+    filter_version_id: versionId ?? null,
   });
 
   if (error) {
@@ -124,6 +170,16 @@ export async function retrieveRelevantChunks(
   const rows = (data as RawHybridMatchRow[]) ?? [];
   const filteredRows = rows
     .filter((row) => {
+      if (versionId && row.version_id !== versionId) {
+        return false;
+      }
+      if (
+        effectiveDocumentIds &&
+        effectiveDocumentIds.length > 0 &&
+        !effectiveDocumentIds.includes(row.document_id)
+      ) {
+        return false;
+      }
       const passesVector = row.similarity >= similarityThreshold;
       const passesHybridKeyword =
         row.keyword_rank > 0 && row.similarity >= MIN_HYBRID_SEMANTIC_FLOOR;

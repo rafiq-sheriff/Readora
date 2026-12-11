@@ -284,4 +284,161 @@ describe('Readora Frontend Suite', () => {
       requestId: 'req-err-1',
     } satisfies Partial<ApiClientError>);
   });
+
+  it('11. sends selected versionId when querying a specific document version in chat', async () => {
+    const user = userEvent.setup();
+    const docId = '33333333-3333-4333-8333-333333333333';
+    const v1Id = 'aaaa1111-1111-4111-8111-111111111111';
+    const v2Id = 'bbbb2222-2222-4222-8222-222222222222';
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/documents')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            requestId: 'req-docs',
+            data: {
+              items: [
+                {
+                  id: docId,
+                  user_id: 'user-1',
+                  title: 'Nexora Pack',
+                  description: null,
+                  active_version_id: v2Id,
+                  processing_status: 'completed',
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                  active_version: {
+                    id: v2Id,
+                    document_id: docId,
+                    version_number: 2,
+                    storage_path: 'u/d/v2/n.pdf',
+                    original_filename: 'n.pdf',
+                    file_size: 100,
+                    mime_type: 'application/pdf',
+                    processing_status: 'completed',
+                    error_message: null,
+                    created_at: new Date().toISOString(),
+                    activated_at: new Date().toISOString(),
+                  },
+                  versions: [
+                    {
+                      id: v1Id,
+                      document_id: docId,
+                      version_number: 1,
+                      storage_path: 'u/d/v1/n.pdf',
+                      original_filename: 'n.pdf',
+                      file_size: 100,
+                      mime_type: 'application/pdf',
+                      processing_status: 'completed',
+                      error_message: null,
+                      created_at: new Date().toISOString(),
+                      activated_at: new Date().toISOString(),
+                    },
+                    {
+                      id: v2Id,
+                      document_id: docId,
+                      version_number: 2,
+                      storage_path: 'u/d/v2/n.pdf',
+                      original_filename: 'n.pdf',
+                      file_size: 100,
+                      mime_type: 'application/pdf',
+                      processing_status: 'completed',
+                      error_message: null,
+                      created_at: new Date().toISOString(),
+                      activated_at: new Date().toISOString(),
+                    },
+                  ],
+                },
+              ],
+              pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes('/api/conversations')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            requestId: 'req-conv',
+            data: {
+              items: [],
+              pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes('/api/chat')) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        expect(body).toMatchObject({
+          question: 'What is the annual casual leave?',
+          documentIds: [docId],
+          versionId: v1Id,
+        });
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            requestId: 'req-chat',
+            data: {
+              conversationId: 'conv-v1',
+              userMessage: {
+                id: 'm-u-1',
+                conversation_id: 'conv-v1',
+                user_id: 'user-1',
+                role: 'user',
+                content: 'What is the annual casual leave?',
+                citations: [],
+                created_at: new Date().toISOString(),
+              },
+              message: {
+                id: 'm-a-1',
+                conversation_id: 'conv-v1',
+                user_id: 'user-1',
+                role: 'assistant',
+                content: 'Annual casual leave is 12 days.',
+                citations: [
+                  {
+                    documentId: docId,
+                    documentTitle: 'Nexora Pack',
+                    versionId: v1Id,
+                    versionNumber: 1,
+                    pageNumber: 1,
+                  },
+                ],
+                created_at: new Date().toISOString(),
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ success: true, data: {} }), { status: 200 });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ChatWorkspace />);
+
+    const select = await screen.findByLabelText(/Document context/i);
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Nexora Pack · v1/i })).toBeInTheDocument();
+    });
+
+    await user.selectOptions(select, `ver:${docId}:${v1Id}`);
+    const textarea = screen.getByLabelText(/Ask a question/i);
+    await user.type(textarea, 'What is the annual casual leave?{Enter}');
+
+    await waitFor(() => {
+      expect(screen.getByText(/Annual casual leave is 12 days\./i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Nexora Pack/i })).toHaveTextContent('v1');
+  });
 });
