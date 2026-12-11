@@ -3,14 +3,15 @@
 > **Your documents, understood by AI.**
 
 > [!NOTE]
-> **Project Status: Phase 7 Complete (Security Hardened & End-to-End Verified)**
+> **Project Status: Production Deployed & Hardened**
+> - **Live App (Vercel):** `https://readora-eta-bice.vercel.app`
+> - **Live API (Render):** `https://readora-api-fz8r.onrender.com`
 > - **Completed:**
->   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema, `pgvector` (`vector(384)` + HNSW index), RLS policies, `match_document_chunks` RPC, private Storage bucket (`readora-documents`), and migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
+>   - **Phase 2 (Database & Storage):** Supabase PostgreSQL schema, `pgvector` (`vector(384)` + HNSW index), `tsvector` GIN index, RLS policies, `hybrid_match_document_chunks` RRF RPC, private Storage bucket (`readora-documents`), and 10 migrations in [`supabase/migrations/`](supabase/migrations/). See [`docs/database-architecture.md`](docs/database-architecture.md).
 >   - **Phase 3 & 5 (Backend & Integration):** Express.js + TypeScript REST API in [`apps/api/`](apps/api/) with Zod validation, Helmet, CORS, Pino logging, rate limiting, Supabase auth middleware, health/readiness probes, profile CRUD, document CRUD, and conversation/message endpoints. See [`docs/backend-architecture.md`](docs/backend-architecture.md).
->   - **Phase 4 & 5 (Frontend):** Next.js App Router + TypeScript + Tailwind CSS in [`apps/web/`](apps/web/) with Supabase Auth (`/login`, `/signup`), protected dashboard, document library, upload UI, chat with clickable page citations, history, and settings. See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
->   - **Phase 6 (RAG Pipeline):** `pdfjs-dist` page-level extraction, sentence/paragraph chunking, `@huggingface/transformers` (`Xenova/all-MiniLM-L6-v2`, 384-dim) local embeddings, pgvector storage & `match_document_chunks` retrieval, `groq-sdk` (`openai/gpt-oss-20b`) grounded generation with citation validation, prompt injection boundaries, version replacement, and retry. See [`docs/rag-architecture.md`](docs/rag-architecture.md).
->   - **Phase 7 (Testing & Security Hardening):** Verified multi-user isolation, v1→v2 version isolation, page-level citation accuracy, unsupported-question handling, prompt injection resistance, and complete Storage + DB deletion. See [`docs/security-and-testing.md`](docs/security-and-testing.md).
-> - **Pending:** Production deployment to Vercel (`apps/web`) and Render (`apps/api`), plus enabling Supabase Auth Leaked Password Protection in the Dashboard.
+>   - **Phase 4 & 5 (Frontend):** Next.js App Router + TypeScript + Tailwind CSS in [`apps/web/`](apps/web/) with Supabase Auth (`/login`, `/signup` → `/chat`), document library, upload UI, chat with clickable page citations, history, and settings. See [`docs/frontend-architecture.md`](docs/frontend-architecture.md).
+>   - **Phase 6 (RAG & Conversational Intelligence):** `pdfjs-dist` page-level extraction, sentence/paragraph chunking, 384-dim embeddings (Gemini `gemini-embedding-001` or local `@huggingface/transformers`), hybrid pgvector + full-text RRF retrieval, intent routing (separating greetings/chitchat from document queries), contextual follow-up resolution, `groq-sdk` grounded generation with citation validation, prompt injection boundaries, version replacement, and retry. See [`docs/rag-architecture.md`](docs/rag-architecture.md).
+>   - **Phase 7 & 8 (Testing, Security & Reliability):** Automated Vitest suites (49 API tests + 10 Web tests) covering multi-user isolation, v1→v2 version isolation, page-level citation accuracy, conversational/follow-up/unsupported-question regression, prompt injection defense, and complete Storage + DB deletion with in-flight guards. See [`docs/security-and-testing.md`](docs/security-and-testing.md).
 
 ---
 
@@ -31,6 +32,7 @@
 - [13. Development and Deployment Instructions (Planned)](#13-development-and-deployment-instructions-planned)
 - [14. Testing Strategy (Planned)](#14-testing-strategy-planned)
 - [15. Known Limitations and Future Improvements](#15-known-limitations-and-future-improvements)
+- [16. AI Setup: Prompts, Rules and Improvements](#16-ai-setup-prompts-rules-and-improvements)
 
 ---
 
@@ -617,9 +619,13 @@ GROQ_MODEL=llama-3.1-8b-instant
    npm run start:web      # Start Next.js production server
    ```
 
-### Planned Production Deployment
-- **Frontend (Vercel)**: Connect the GitHub repository, set the root directory to `apps/web`, configure `NEXT_PUBLIC_*` environment variables, and deploy.
-- **Backend (Render)**: Create a Web Service pointing to `apps/api`, configure build/start commands (`npm run build` / `npm start`), add server-side environment variables (`SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `FRONTEND_URL`, etc.), and verify `/api/health`.
+### Production Deployment (Vercel + Render)
+- **Frontend (Vercel)**: Connect the GitHub repository, set the Root Directory to `apps/web`, configure `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and deploy.
+- **Backend (Render)**: Create a Web Service from the repo root with:
+  - **Build Command**: `npm ci --include=dev && npm run build:api`
+  - **Start Command**: `npm run start:api`
+  - **Health Check Path**: `/api/health/ready`
+  - **Environment Variables**: `NODE_ENV=production`, `FRONTEND_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `GROQ_MODEL`, and `GEMINI_API_KEY` *(recommended on 512 MB containers so embeddings run via API with 0 MB local ONNX RAM)*.
 
 ---
 
@@ -660,3 +666,38 @@ Automated unit, integration, and security tests will be added alongside implemen
 - **Hybrid Search & Reranking**: Combining pgvector semantic search with PostgreSQL full-text search (`tsvector`) and cross-encoder reranking.
 - **Document Diffing & Comparison**: Side-by-side semantic comparison between document versions.
 - **Multi-Provider Support & Cost Controls**: Pluggable embedding/LLM providers, per-user rate limiting, and token usage dashboards.
+
+---
+
+## 16. AI Setup: Prompts, Rules and Improvements
+
+### Main AI Setup
+- **Intent Detection & Routing (`apps/api/src/services/rag/intent.service.ts`)**: Separates greetings, gratitude, farewells, acknowledgments, and capability questions from document-grounded queries and follow-ups so conversational turns never trigger unnecessary vector retrieval.
+- **Query Rewriting & Contextual Resolution (`apps/api/src/services/rag/query-rewriter.service.ts`)**: Strips conversational filler, expands domain concepts (`projects`, `education`, `skills`, `experience`, `location`, `policies`), and resolves pronouns/ordinals (`it`, `he`, `the first project`) from conversation history using Groq with a deterministic fallback.
+- **Hybrid RAG Retrieval (`apps/api/src/services/rag/retrieval.service.ts`)**: Combines `pgvector` cosine similarity with PostgreSQL `tsvector` full-text search via Reciprocal Rank Fusion (`hybrid_match_document_chunks`), plus exact-core-term re-ranking, strict `active_version_id` filtering, and `auth.uid()` RLS isolation.
+- **Grounded Generation & Citation Validation (`apps/api/src/services/ai/groq.service.ts`)**: Wraps retrieved chunks in `<document_context>` as untrusted reference data, enforces strict JSON `{ answer, citedChunkIds }`, strips unknown/invented chunk IDs, and clears citations on insufficient-context responses.
+
+### Main Prompts and AI Development Workflow
+
+I used **Antigravity** as my primary AI-assisted development tool and divided the project into seven structured phases:
+
+1. **Architecture**: Design the decoupled Next.js + Express + Supabase architecture and select the technology stack.
+2. **Database**: Configure Supabase, PostgreSQL, `pgvector`, RLS policies, composite foreign keys, and private Storage.
+3. **Backend**: Develop Express APIs, JWT authentication, Zod validation, rate limiting, and health probes.
+4. **Frontend**: Build the Next.js App Router application, dark glassmorphic UI, document library, and chat workspace.
+5. **Integration**: Connect frontend, backend, and Supabase services end-to-end.
+6. **RAG Implementation**: Implement PDF.js extraction, text chunking, 384-dim embeddings, hybrid vector retrieval, Groq-based answer generation, and page-level citations.
+7. **Testing and Security**: Validate retrieval accuracy, document privacy, user isolation, complete deletion, citation integrity, and prompt-injection protection.
+
+I also used targeted debugging prompts to investigate retrieval failures, improve conversational understanding, fix UI contrast and post-login routing, and strengthen production readiness.
+
+**Development approach:** I used AI to accelerate implementation, but tested real documents and user queries to identify incorrect behaviour, investigate root causes, and validate fixes.
+
+### Concrete AI Mistakes Identified and Fixed
+
+1. **Query Rewriting Bug (`projects` misclassified as `experience`)**: Asking *"What projects has he worked on?"* failed to retrieve project details because `"worked"` matched the `experience` regex, polluting the query with `employment`, `company`, and `career`. Identified through real resume testing and fixed by adding a dedicated `projects` concept expansion and suppressing `experience` expansion on project-focused queries.
+2. **Natural-Language Retrieval Consistency**: Asking *"What is his education?"* initially underperformed compared to searching the bare keyword *"education"*. Exposed a weakness in conversational filler stripping and concept expansion, resolved via hybrid vector + full-text RRF search and core-term re-ranking.
+3. **Greeting Handling**: Sending *"Hi"* or *"Hii"* triggered document retrieval and returned *"I could not find enough information in your uploaded documents..."*. Identified missing pre-retrieval intent classification and fixed by routing greetings and conversational turns separately from document queries.
+4. **Deployment Memory Limit (`502` on Render 512 MB)**: Local ONNX embedding initialization (`@huggingface/transformers`) exceeded Render's 512 MB free-tier memory during multi-page PDF uploads, causing `502 Bad Gateway` restarts. Identified via live browser network traces and Render logs, and solved by adding optional `GEMINI_API_KEY` (384-dim `gemini-embedding-001`) remote embeddings so low-RAM hosts use 0 MB of local ONNX memory.
+
+**Key learning:** A working RAG pipeline on happy-path queries does not guarantee a reliable product. Real-world document testing and live deployment monitoring exposed critical gaps in query understanding, conversational routing, and runtime resource constraints.
