@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/app-error.js';
 import { sendSuccess } from '../utils/api-response.js';
@@ -25,10 +26,14 @@ export async function getReadiness(
   try {
     const { error } = await supabaseAdmin
       .from('profiles')
-      .select('id', { count: 'exact', head: true })
+      .select('id')
       .limit(1);
 
     if (error) {
+      logger.error(
+        { requestId: req.requestId, code: error.code, err: error.message },
+        'Readiness check failed on Supabase query',
+      );
       return next(
         AppError.serviceUnavailable('Supabase database dependency is unavailable', 'DEPENDENCY_UNAVAILABLE'),
       );

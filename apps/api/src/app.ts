@@ -35,6 +35,10 @@ export function createApp() {
     next();
   });
 
+  app.get('/', (_req, res) => {
+    res.status(200).json({ status: 'ok', service: 'readora-api' });
+  });
+
   app.use('/api', apiRouter);
 
   app.use(notFoundHandler);
