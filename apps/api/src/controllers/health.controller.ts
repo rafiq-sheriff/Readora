@@ -30,8 +30,20 @@ export async function getReadiness(
       .limit(1);
 
     if (error) {
+      let supabaseHost = 'unknown';
+      try {
+        supabaseHost = new URL(env.SUPABASE_URL).host;
+      } catch {
+        // ignore invalid URL
+      }
+
       logger.error(
-        { requestId: req.requestId, code: error.code, err: error.message },
+        {
+          requestId: req.requestId,
+          code: error.code,
+          err: error.message,
+          supabaseHost,
+        },
         'Readiness check failed on Supabase query',
       );
       return next(

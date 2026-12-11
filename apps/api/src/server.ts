@@ -1,6 +1,10 @@
+import dns from 'node:dns';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { createApp } from './app.js';
+
+// Prefer IPv4 first to avoid Node.js undici "TypeError: fetch failed" on hosts without IPv6 egress
+dns.setDefaultResultOrder('ipv4first');
 
 const app = createApp();
 

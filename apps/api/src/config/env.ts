@@ -12,9 +12,13 @@ const envSchema = z.object({
     .string()
     .min(1, 'FRONTEND_URL is required')
     .default('http://localhost:3000'),
-  SUPABASE_URL: z.string().url('SUPABASE_URL must be a valid URL'),
-  SUPABASE_ANON_KEY: z.string().min(1, 'SUPABASE_ANON_KEY is required'),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, 'SUPABASE_SERVICE_ROLE_KEY is required'),
+  SUPABASE_URL: z
+    .string()
+    .trim()
+    .transform((u) => u.replace(/\/+$/, ''))
+    .pipe(z.string().url('SUPABASE_URL must be a valid URL')),
+  SUPABASE_ANON_KEY: z.string().trim().min(1, 'SUPABASE_ANON_KEY is required'),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().trim().min(1, 'SUPABASE_SERVICE_ROLE_KEY is required'),
 
   // Groq LLM configuration (answer generation only)
   GROQ_API_KEY: z.string().optional(),
