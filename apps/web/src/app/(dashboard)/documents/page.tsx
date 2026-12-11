@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Eye,
@@ -10,16 +10,13 @@ import {
   RotateCw,
   Search,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import {
   deleteDocumentById,
   fetchDocumentById,
   fetchDocuments,
   retryDocumentById,
-  uploadDocumentVersion,
 } from '@/services/documents.service';
-import { validatePdfFile } from '@/lib/validations/upload';
 import { formatDate, formatFileSize } from '@/lib/utils/cn';
 import type { DocumentItem, ProcessingStatus } from '@/types/api';
 import {
@@ -70,10 +67,7 @@ export default function DocumentsPage() {
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
-  const [uploadingVersion, setUploadingVersion] = useState(false);
-  const [versionFeedback, setVersionFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const versionInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadDocuments = useCallback(async () => {
     setLoading(true);
@@ -111,7 +105,6 @@ export default function DocumentsPage() {
 
   async function handleInspect(doc: DocumentItem) {
     setDetailDoc(doc);
-    setVersionFeedback(null);
     setDetailLoading(true);
     try {
       const full = await fetchDocumentById(doc.id);
@@ -120,28 +113,6 @@ export default function DocumentsPage() {
       // Keep summary doc if detail fetch fails
     } finally {
       setDetailLoading(false);
-    }
-  }
-
-  async function handleVersionUpload(file: File | null) {
-    if (!file || !detailDoc) return;
-    const check = validatePdfFile(file);
-    if (!check.valid) {
-      setVersionFeedback(check.error || 'Invalid PDF file.');
-      return;
-    }
-    setUploadingVersion(true);
-    setVersionFeedback(null);
-    try {
-      const res = await uploadDocumentVersion(detailDoc.id, file);
-      setDetailDoc(res.document);
-      setDocuments((prev) => prev.map((d) => (d.id === res.document.id ? res.document : d)));
-      setVersionFeedback(`Version v${res.version.version_number} processed and activated.`);
-    } catch (err) {
-      setVersionFeedback(err instanceof Error ? err.message : 'Failed to upload new version.');
-    } finally {
-      setUploadingVersion(false);
-      if (versionInputRef.current) versionInputRef.current.value = '';
     }
   }
 
@@ -388,25 +359,7 @@ export default function DocumentsPage() {
               </div>
             </dl>
           ) : null}
-          {versionFeedback ? (
-            <p className="mt-3 text-xs font-medium text-purple-300">{versionFeedback}</p>
-          ) : null}
           <DialogFooter>
-            <input
-              ref={versionInputRef}
-              type="file"
-              accept="application/pdf,.pdf"
-              className="sr-only"
-              onChange={(e) => handleVersionUpload(e.target.files?.[0] ?? null)}
-            />
-            <Button
-              variant="outline"
-              onClick={() => versionInputRef.current?.click()}
-              disabled={uploadingVersion}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {uploadingVersion ? 'Uploading...' : 'Upload New Version'}
-            </Button>
             <Button variant="outline" onClick={() => setDetailDoc(null)}>
               Close
             </Button>
