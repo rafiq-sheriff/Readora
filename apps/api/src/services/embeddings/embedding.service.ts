@@ -60,7 +60,6 @@ async function generateRemoteHfEmbeddings(texts: string[]): Promise<number[][]> 
         },
         body: JSON.stringify({
           inputs: texts,
-          options: { wait_for_model: true },
         }),
         signal: AbortSignal.timeout(30_000),
       });
@@ -85,10 +84,17 @@ async function generateRemoteHfEmbeddings(texts: string[]): Promise<number[][]> 
     }
 
     if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
       logger.error(
-        { status: response.status, modelId },
+        { status: response.status, modelId, errorBody: errorBody.slice(0, 300) },
         'Hugging Face embedding API returned an error',
       );
+      if (response.status === 401 || response.status === 403) {
+        throw AppError.serviceUnavailable(
+          'Embedding provider authentication failed. Verify HF_API_TOKEN permissions.',
+          'EMBEDDING_AUTH_FAILED',
+        );
+      }
       if (response.status === 429) {
         throw new AppError(
           429,
