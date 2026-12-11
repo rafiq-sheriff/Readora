@@ -10,6 +10,7 @@ import {
 import { formatDate } from '@/lib/utils/cn';
 import type { Conversation } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
+import { PageTransition } from '@/components/motion/primitives';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -82,11 +83,11 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageTransition className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Chat History</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-medium tracking-tight text-white">Chat History</h1>
+          <p className="mt-1 text-sm text-zinc-400">
             Revisit your past document conversations and cited answers.
           </p>
         </div>
@@ -110,13 +111,13 @@ export default function HistoryPage() {
         </Alert>
       ) : null}
 
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
         <Input
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search conversations..."
-          className="pl-9"
+          className="rounded-full pl-10"
           aria-label="Search conversations"
         />
       </div>
@@ -129,36 +130,41 @@ export default function HistoryPage() {
       ) : filtered.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <History className="mx-auto h-10 w-10 text-slate-300" />
-            <h2 className="mt-3 text-base font-semibold text-slate-900">
+            <History className="mx-auto h-10 w-10 text-zinc-600" />
+            <h2 className="mt-3 text-base font-semibold text-white">
               {conversations.length === 0 ? 'No conversations yet' : 'No matching conversations'}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-zinc-400">
               Start a conversation in the Chat workspace to see it saved here.
             </p>
-            <Button className="mt-5" asChild>
+            <Button className="mt-5 rounded-full" asChild>
               <Link href="/chat">Start a Chat</Link>
             </Button>
           </CardContent>
         </Card>
       ) : (
         <Card>
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-white/[0.08]">
             {filtered.map((conv) => (
               <li
                 key={conv.id}
                 className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-900">
-                    {conv.title || 'Untitled Conversation'}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Last updated {formatDate(conv.updated_at)}
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#5424A8]/25 text-purple-300">
+                    <MessageSquareText className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">
+                      {conv.title || 'Untitled Conversation'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-400">
+                      Last updated {formatDate(conv.updated_at)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" asChild>
+                  <Button variant="outline" size="sm" className="rounded-full px-4" asChild>
                     <Link href={`/chat?conversationId=${conv.id}`}>Open</Link>
                   </Button>
                   <Button
@@ -166,7 +172,7 @@ export default function HistoryPage() {
                     size="icon"
                     onClick={() => setDeleteTarget(conv)}
                     aria-label={`Delete conversation ${conv.title || conv.id}`}
-                    className="text-slate-500 hover:text-red-600"
+                    className="text-zinc-400 hover:text-red-400"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -199,6 +205,6 @@ export default function HistoryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageTransition>
   );
 }

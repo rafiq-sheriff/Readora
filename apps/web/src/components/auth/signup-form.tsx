@@ -70,10 +70,14 @@ export function SignupForm() {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle className="text-xl">Create your Readora account</CardTitle>
-        <CardDescription>Start organizing and chatting with your private PDFs.</CardDescription>
+    <Card className="w-full max-w-md border-white/12 bg-[#09090f]/90 shadow-[0_24px_80px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+      <CardHeader className="pb-4">
+        <CardTitle className="font-display text-2xl font-medium tracking-tight text-white">
+          Create your Readora account
+        </CardTitle>
+        <CardDescription className="text-zinc-400">
+          Start organizing and chatting with your private PDFs.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {confirmationEmail ? (
@@ -104,7 +108,7 @@ export function SignupForm() {
                 {...register('fullName')}
               />
               {errors.fullName ? (
-                <p className="text-xs text-red-600">{errors.fullName.message}</p>
+                <p className="text-xs text-red-400">{errors.fullName.message}</p>
               ) : null}
             </div>
 
@@ -118,7 +122,7 @@ export function SignupForm() {
                 {...register('email')}
               />
               {errors.email ? (
-                <p className="text-xs text-red-600">{errors.email.message}</p>
+                <p className="text-xs text-red-400">{errors.email.message}</p>
               ) : null}
             </div>
 
@@ -136,14 +140,14 @@ export function SignupForm() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9c43fe]"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {errors.password ? (
-                <p className="text-xs text-red-600">{errors.password.message}</p>
+                <p className="text-xs text-red-400">{errors.password.message}</p>
               ) : null}
             </div>
 
@@ -161,18 +165,18 @@ export function SignupForm() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9c43fe]"
                   aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {errors.confirmPassword ? (
-                <p className="text-xs text-red-600">{errors.confirmPassword.message}</p>
+                <p className="text-xs text-red-400">{errors.confirmPassword.message}</p>
               ) : null}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
+            <Button type="submit" className="w-full rounded-xl" disabled={isSubmitting}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -183,9 +187,9 @@ export function SignupForm() {
               )}
             </Button>
 
-            <p className="text-center text-sm text-slate-500">
+            <p className="text-center text-sm text-zinc-400">
               Already have an account?{' '}
-              <Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-700">
+              <Link href="/login" className="font-medium text-[#c084fc] hover:text-white">
                 Sign in
               </Link>
             </p>

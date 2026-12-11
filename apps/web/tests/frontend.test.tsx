@@ -42,7 +42,7 @@ describe('Readora Frontend Suite', () => {
   it('1. renders the landing page with headline and primary CTAs', () => {
     render(<LandingPage />);
     expect(
-      screen.getByRole('heading', { name: /Your documents, understood by AI/i }),
+      screen.getByRole('heading', { name: /Your documents hold answers\. Now you can find them\./i }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Get Started/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /Sign In/i }).length).toBeGreaterThan(0);

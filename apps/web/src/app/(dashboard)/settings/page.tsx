@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, LogOut, Pencil } from 'lucide-react';
+import { Loader2, Lock, LogOut, Pencil, ShieldCheck, Sparkles } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { profileFormSchema, type ProfileFormInput } from '@/lib/validations/profile';
 import { fetchMyProfile, updateMyProfile } from '@/services/profile.service';
 import { formatDate } from '@/lib/utils/cn';
 import type { Profile } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
+import { PageTransition } from '@/components/motion/primitives';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -99,11 +100,13 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <PageTransition className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Manage your profile information and active session.
+        <h1 className="text-2xl font-medium tracking-tight text-white sm:text-3xl">
+          Settings
+        </h1>
+        <p className="mt-1 text-sm text-zinc-400">
+          Manage your profile, preferences and privacy.
         </p>
       </div>
 
@@ -126,7 +129,7 @@ export default function SettingsPage() {
             <CardDescription>Stored in your private Supabase profile record.</CardDescription>
           </div>
           {!editing && !loading && profile ? (
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Button variant="outline" size="sm" className="rounded-full px-4" onClick={() => setEditing(true)}>
               <Pencil className="h-3.5 w-3.5" />
               Edit Profile
             </Button>
@@ -166,39 +169,102 @@ export default function SettingsPage() {
               </div>
 
               <div className="flex items-center gap-2 pt-2">
-                <Button type="submit" disabled={isSubmitting}>
+                <Button type="submit" className="rounded-full px-5" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Saving...
                     </>
                   ) : (
-                    'Save Changes'
+                    'Save changes'
                   )}
                 </Button>
-                <Button type="button" variant="outline" onClick={handleCancel} disabled={isSubmitting}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full px-5"
+                  onClick={handleCancel}
+                  disabled={isSubmitting}
+                >
                   Cancel
                 </Button>
               </div>
             </form>
           ) : (
-            <dl className="divide-y divide-slate-100 text-sm">
-              <div className="flex justify-between py-3">
-                <dt className="text-slate-500">Full name</dt>
-                <dd className="font-medium text-slate-900">{profile?.full_name || 'Not set'}</dd>
+            <div className="space-y-4">
+              <div className="flex items-center gap-4 pb-2">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#800E8B]/40 bg-[#5424A8]/30 text-base font-semibold text-purple-200">
+                  {(profile?.full_name || profile?.email || 'U').charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-white">
+                    {profile?.full_name || 'Not set'}
+                  </p>
+                  <p className="truncate text-xs text-zinc-400">{profile?.email || '—'}</p>
+                </div>
               </div>
-              <div className="flex justify-between py-3">
-                <dt className="text-slate-500">Email</dt>
-                <dd className="font-medium text-slate-900">{profile?.email || '—'}</dd>
-              </div>
-              <div className="flex justify-between py-3">
-                <dt className="text-slate-500">Member since</dt>
-                <dd className="font-medium text-slate-900">
-                  {profile ? formatDate(profile.created_at) : '—'}
-                </dd>
-              </div>
-            </dl>
+              <dl className="divide-y divide-white/[0.08] text-sm">
+                <div className="flex justify-between py-3">
+                  <dt className="text-zinc-400">Full name</dt>
+                  <dd className="font-medium text-white">{profile?.full_name || 'Not set'}</dd>
+                </div>
+                <div className="flex justify-between py-3">
+                  <dt className="text-zinc-400">Email</dt>
+                  <dd className="font-medium text-white">{profile?.email || '—'}</dd>
+                </div>
+                <div className="flex justify-between py-3">
+                  <dt className="text-zinc-400">Member since</dt>
+                  <dd className="font-medium text-white">
+                    {profile ? formatDate(profile.created_at) : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Workspace &amp; Privacy</CardTitle>
+          <CardDescription>
+            Active security and RAG defaults enforced across your Readora workspace.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="divide-y divide-white/[0.08]">
+          <div className="flex items-start gap-3 py-3 first:pt-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#5424A8]/25 text-purple-300">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-white">Grounded citations enabled</p>
+              <p className="text-xs text-zinc-400">
+                Answers cite source document names and page numbers from retrieved chunks only.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3 py-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/15 text-emerald-300">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-white">Active-version retrieval</p>
+              <p className="text-xs text-zinc-400">
+                Older document versions are excluded from search once a new version is activated.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3 py-3 last:pb-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#800E8B]/30 bg-[#800E8B]/20 text-fuchsia-300">
+              <Lock className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-white">Private storage &amp; RLS</p>
+              <p className="text-xs text-zinc-400">
+                Your PDFs, embeddings, and conversations are isolated to your authenticated account.
+              </p>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -208,12 +274,12 @@ export default function SettingsPage() {
           <CardDescription>Sign out of your Readora session on this browser.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" onClick={handleSignOut}>
+          <Button variant="outline" className="rounded-full px-5" onClick={handleSignOut}>
             <LogOut className="h-4 w-4" />
             Sign Out
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </PageTransition>
   );
 }

@@ -1,14 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --surface: #ffffff;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --border: #e2e8f0;
-  --primary: #4f46e5;
-  --primary-foreground: #ffffff;
+  --background: #050507;
+  --background-secondary: #09090f;
+  --foreground: #f8f7fc;
+  --foreground-secondary: #a3a0ae;
+  --foreground-muted: #777482;
+  --surface: #0d0c12;
+  --surface-elevated: #12111a;
+  --muted: #12111a;
+  --muted-foreground: #a3a0ae;
+  --border: rgba(255, 255, 255, 0.08);
+  --primary: #8b5cf6;
+  --primary-violet: #5424a8;
+  --accent-blue: #387bff;
+  --accent-cyan: #4cc2e9;
+  --success: #10b981;
+  --primary-foreground: #f8f7fc;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -17,4 +29,164 @@ body {
   font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, .font-display {
+  font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+code, pre, .font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@keyframes readora-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.02);
+  }
+}
+
+@keyframes readora-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes readora-prism-shift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Deep obsidian canvas with subtle violet-indigo radial ambiance */
+.readora-ambient-bg {
+  background-color: #000000;
+  background-image:
+    radial-gradient(ellipse 72% 45% at 50% -6%, rgba(156, 67, 254, 0.22) 0%, rgba(84, 36, 168, 0.14) 45%, transparent 78%),
+    radial-gradient(circle at 82% 18%, rgba(76, 194, 233, 0.08) 0%, transparent 45%);
+}
+
+/* Main workspace surface glow (used inside the rounded main panel) */
+.readora-workspace-glow {
+  background-color: #050508;
+  background-image:
+    radial-gradient(ellipse 76% 48% at 50% -4%, rgba(156, 67, 254, 0.2) 0%, rgba(84, 36, 168, 0.12) 44%, rgba(5, 5, 8, 0.98) 78%);
+}
+
+/* Subtle violet-cyan-indigo hairline border for primary AI prompt composer */
+.readora-prism-border {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(156, 67, 254, 0.5) 38%,
+    rgba(76, 194, 233, 0.42) 72%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  background-size: 200% 200%;
+  animation: readora-prism-shift 9s ease infinite;
+}
+
+/* Compact brand orb for navbar/logo & assistant avatar */
+.readora-orb {
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.94) 0%, rgba(76, 194, 233, 0.72) 22%, rgba(156, 67, 254, 0.92) 52%, #101499 100%);
+  box-shadow:
+    0 0 24px rgba(156, 67, 254, 0.48),
+    0 0 48px rgba(76, 194, 233, 0.22),
+    inset 0 -4px 10px rgba(16, 20, 153, 0.5);
+}
+
+.readora-orb-float {
+  animation: readora-float 5s ease-in-out infinite;
+}
+
+.readora-shimmer {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: readora-shimmer 1.6s ease-in-out infinite;
+}
+
+.readora-glass {
+  background: rgba(10, 10, 16, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* Custom subtle dark scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+@keyframes readora-aurora {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(0, -14px, 0) scale(1.04);
+    opacity: 0.92;
+  }
+}
+
+@keyframes readora-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+.readora-aurora-glow {
+  animation: readora-aurora 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.readora-orb-breathe {
+  animation: readora-breathe 6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.readora-grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .readora-orb-float,
+  .readora-prism-border,
+  .readora-shimmer,
+  .readora-aurora-glow,
+  .readora-orb-breathe {
+    animation: none;
+  }
 }

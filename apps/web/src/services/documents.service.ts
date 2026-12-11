@@ -60,3 +60,31 @@ export async function deleteDocumentById(documentId: string): Promise<void> {
     method: 'DELETE',
   });
 }
+
+export async function retryDocumentById(documentId: string): Promise<DocumentItem> {
+  const data = await apiRequest<{ document: DocumentItem }>(`/api/documents/${documentId}/retry`, {
+    method: 'POST',
+  });
+  return data.document;
+}
+
+export async function uploadDocumentVersion(
+  documentId: string,
+  file: File,
+): Promise<{
+  document: DocumentItem;
+  version: DocumentVersion;
+  processing?: { totalPages: number; chunkCount: number };
+}> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  return apiRequest<{
+    document: DocumentItem;
+    version: DocumentVersion;
+    processing?: { totalPages: number; chunkCount: number };
+  }>(`/api/documents/${documentId}/versions`, {
+    method: 'POST',
+    body: formData,
+  });
+}
