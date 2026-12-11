@@ -9,10 +9,122 @@ const MODEL_ALIASES: Record<string, string> = {
   'sentence-transformers/all-MiniLM-L6-v2': 'Xenova/all-MiniLM-L6-v2',
 };
 
+const HF_REMOTE_ALIASES: Record<string, string> = {
+  'Xenova/all-MiniLM-L6-v2': 'sentence-transformers/all-MiniLM-L6-v2',
+};
+
 let extractorPromise: Promise<FeatureExtractionPipeline> | null = null;
 
 export function resolveEmbeddingModelId(): string {
   return MODEL_ALIASES[env.EMBEDDING_MODEL] ?? env.EMBEDDING_MODEL;
+}
+
+export function resolveRemoteHfModelId(): string {
+  return HF_REMOTE_ALIASES[env.EMBEDDING_MODEL] ?? env.EMBEDDING_MODEL;
+}
+
+export function isRemoteEmbeddingEnabled(): boolean {
+  const token = env.HF_API_TOKEN?.trim();
+  return Boolean(token && token !== 'your-hf-api-token');
+}
+
+function l2Normalize(vec: number[]): number[] {
+  if (vec.length !== EMBEDDING_DIMENSIONS) {
+    throw AppError.internal(
+      `Expected ${EMBEDDING_DIMENSIONS}-dimensional embedding, received ${vec.length}`,
+      'EMBEDDING_DIMENSION_MISMATCH',
+    );
+  }
+
+  let sumSq = 0;
+  for (const v of vec) sumSq += v * v;
+  const norm = Math.sqrt(sumSq);
+  if (norm === 0) return vec;
+  return vec.map((v) => v / norm);
+}
+
+async function generateRemoteHfEmbeddings(texts: string[]): Promise<number[][]> {
+  const token = env.HF_API_TOKEN!.trim();
+  const modelId = resolveRemoteHfModelId();
+  const endpoint = `https://router.huggingface.co/hf-inference/models/${modelId}/pipeline/feature-extraction`;
+
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          inputs: texts,
+          options: { wait_for_model: true },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (err) {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1000 * attempt));
+        continue;
+      }
+      logger.error(
+        { err: err instanceof Error ? err.message : String(err), modelId },
+        'Hugging Face embedding request failed',
+      );
+      throw AppError.serviceUnavailable(
+        'Embedding service is temporarily unavailable',
+        'EMBEDDING_MODEL_UNAVAILABLE',
+      );
+    }
+
+    if ((response.status === 503 || response.status === 429) && attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      continue;
+    }
+
+    if (!response.ok) {
+      logger.error(
+        { status: response.status, modelId },
+        'Hugging Face embedding API returned an error',
+      );
+      if (response.status === 429) {
+        throw new AppError(
+          429,
+          'EMBEDDING_RATE_LIMIT',
+          'Embedding provider rate limit reached. Please wait a moment and try again.',
+        );
+      }
+      throw AppError.serviceUnavailable(
+        'Embedding provider failed to generate vectors',
+        'EMBEDDING_GENERATION_FAILED',
+      );
+    }
+
+    const payload = (await response.json()) as unknown;
+    if (!Array.isArray(payload) || payload.length !== texts.length) {
+      throw AppError.internal(
+        'Embedding provider returned unexpected response shape',
+        'EMBEDDING_GENERATION_FAILED',
+      );
+    }
+
+    return payload.map((row) => {
+      if (!Array.isArray(row)) {
+        throw AppError.internal(
+          'Embedding provider returned non-vector row',
+          'EMBEDDING_DIMENSION_MISMATCH',
+        );
+      }
+      return l2Normalize(row as number[]);
+    });
+  }
+
+  throw AppError.serviceUnavailable(
+    'Embedding service is temporarily unavailable',
+    'EMBEDDING_MODEL_UNAVAILABLE',
+  );
 }
 
 /**
@@ -35,16 +147,16 @@ export async function initializeEmbeddingModel(): Promise<FeatureExtractionPipel
         }) as Promise<FeatureExtractionPipeline>,
       )
       .catch((err) => {
-      extractorPromise = null;
-      logger.error(
-        { err: err instanceof Error ? err.message : String(err), modelId },
-        'Failed to initialize embedding model',
-      );
-      throw AppError.serviceUnavailable(
-        'Embedding model failed to initialize',
-        'EMBEDDING_MODEL_UNAVAILABLE',
-      );
-    });
+        extractorPromise = null;
+        logger.error(
+          { err: err instanceof Error ? err.message : String(err), modelId },
+          'Failed to initialize embedding model',
+        );
+        throw AppError.serviceUnavailable(
+          'Embedding model failed to initialize',
+          'EMBEDDING_MODEL_UNAVAILABLE',
+        );
+      });
   }
 
   return extractorPromise;
@@ -65,6 +177,11 @@ export async function generateEmbedding(text: string): Promise<number[]> {
   const trimmed = text.trim();
   if (!trimmed) {
     throw AppError.badRequest('Cannot generate embedding for empty text', 'EMPTY_EMBEDDING_INPUT');
+  }
+
+  if (isRemoteEmbeddingEnabled()) {
+    const [vector] = await generateRemoteHfEmbeddings([trimmed]);
+    return vector!;
   }
 
   const extractor = await initializeEmbeddingModel();
@@ -97,6 +214,17 @@ export async function generateEmbeddings(
       'Cannot generate embeddings for empty text chunks',
       'EMPTY_EMBEDDING_INPUT',
     );
+  }
+
+  if (isRemoteEmbeddingEnabled()) {
+    const vectors: number[][] = [];
+    const remoteBatchSize = Math.max(1, Math.min(batchSize, 16));
+    for (let i = 0; i < sanitized.length; i += remoteBatchSize) {
+      const batch = sanitized.slice(i, i + remoteBatchSize);
+      const batchVectors = await generateRemoteHfEmbeddings(batch);
+      vectors.push(...batchVectors);
+    }
+    return vectors;
   }
 
   const extractor = await initializeEmbeddingModel();

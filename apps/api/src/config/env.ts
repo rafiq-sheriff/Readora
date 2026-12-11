@@ -24,8 +24,9 @@ const envSchema = z.object({
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
 
-  // Local Transformers.js embedding configuration (384-dim)
+  // Local Transformers.js or remote Hugging Face Inference API embedding configuration (384-dim)
   EMBEDDING_MODEL: z.string().min(1).default('Xenova/all-MiniLM-L6-v2'),
+  HF_API_TOKEN: z.string().trim().optional(),
 
   // Chunking & RAG retrieval configuration
   CHUNK_SIZE: z.coerce.number().int().min(200).max(4000).default(1000),

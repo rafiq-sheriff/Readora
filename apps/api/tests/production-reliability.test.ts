@@ -221,4 +221,38 @@ describe('Production Reliability & Deletion Integrity Tests', () => {
     expect(errArg).toMatchObject({ statusCode: 429, code: 'RATE_LIMIT_EXCEEDED' });
     expect(Number(headers['Retry-After'])).toBeGreaterThanOrEqual(1);
   });
+
+  it('uses Hugging Face Inference API with L2 normalization when HF_API_TOKEN is set', async () => {
+    vi.resetModules();
+    const originalToken = process.env.HF_API_TOKEN;
+    process.env.HF_API_TOKEN = 'hf_test_token_123';
+
+    const rawVec = new Array(384).fill(2);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [rawVec],
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { generateEmbedding, isRemoteEmbeddingEnabled } = await import(
+      '../src/services/embeddings/embedding.service.js'
+    );
+
+    expect(isRemoteEmbeddingEnabled()).toBe(true);
+    const vec = await generateEmbedding('Helix AI project');
+    expect(vec).toHaveLength(384);
+
+    // Verify L2 norm is ~1.0
+    const norm = Math.sqrt(vec.reduce((acc, v) => acc + v * v, 0));
+    expect(norm).toBeCloseTo(1.0, 5);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+    if (originalToken === undefined) {
+      delete process.env.HF_API_TOKEN;
+    } else {
+      process.env.HF_API_TOKEN = originalToken;
+    }
+  });
 });

@@ -2,7 +2,10 @@ import dns from 'node:dns';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { createApp } from './app.js';
-import { initializeEmbeddingModel } from './services/embeddings/embedding.service.js';
+import {
+  initializeEmbeddingModel,
+  isRemoteEmbeddingEnabled,
+} from './services/embeddings/embedding.service.js';
 
 // Prefer IPv4 first to avoid Node.js undici "TypeError: fetch failed" on hosts without IPv6 egress
 dns.setDefaultResultOrder('ipv4first');
@@ -11,8 +14,12 @@ const app = createApp();
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, environment: env.NODE_ENV }, 'Readora API server listening');
-  // Pre-warm the local embedding model in the background so the first upload/chat doesn't stall
-  void initializeEmbeddingModel().catch(() => undefined);
+  if (isRemoteEmbeddingEnabled()) {
+    logger.info('Remote Hugging Face Inference API embeddings enabled (skipping local ONNX load)');
+  } else {
+    // Pre-warm the local embedding model in the background so the first upload/chat doesn't stall
+    void initializeEmbeddingModel().catch(() => undefined);
+  }
 });
 
 function shutdown(signal: string) {
