@@ -144,6 +144,7 @@ export async function processDocumentVersion(
 
     // 4. Extract text page by page using PDF.js
     const extraction = await extractPdfPages(buffer);
+    buffer = undefined;
 
     // 5. Split pages into overlapping chunks with page metadata
     const chunks = chunkExtractedPages(extraction.pages, {
@@ -159,10 +160,10 @@ export async function processDocumentVersion(
       );
     }
 
-    // 6. Generate 384-dim embeddings locally in batches
+    // 6. Generate 384-dim embeddings locally in small memory-safe batches
     const embeddings = await generateEmbeddings(
       chunks.map((c) => c.content),
-      16,
+      4,
     );
 
     // 7. Verify document was not deleted mid-flight, clear prior chunks, and insert new chunks

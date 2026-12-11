@@ -26,9 +26,15 @@ export async function initializeEmbeddingModel(): Promise<FeatureExtractionPipel
 
     extractorPromise = (
       pipeline('feature-extraction', modelId, {
-        dtype: 'fp32',
+        dtype: 'q8',
       }) as Promise<FeatureExtractionPipeline>
-    ).catch((err) => {
+    )
+      .catch(() =>
+        pipeline('feature-extraction', modelId, {
+          dtype: 'fp32',
+        }) as Promise<FeatureExtractionPipeline>,
+      )
+      .catch((err) => {
       extractorPromise = null;
       logger.error(
         { err: err instanceof Error ? err.message : String(err), modelId },
