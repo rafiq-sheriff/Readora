@@ -60,7 +60,7 @@ async function generateGeminiEmbeddings(
   const model = 'models/gemini-embedding-001';
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/${model}:batchEmbedContents?key=${encodeURIComponent(apiKey)}`;
 
-  const maxAttempts = 3;
+  const maxAttempts = 4;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response;
     try {
@@ -95,7 +95,13 @@ async function generateGeminiEmbeddings(
     }
 
     if ((response.status === 503 || response.status === 429) && attempt < maxAttempts) {
-      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      const retryAfterHeader = response.headers.get('retry-after');
+      const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+      const delayMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(retryAfterSec * 1000, 15_000)
+          : 2000 * 2 ** (attempt - 1);
+      await new Promise((r) => setTimeout(r, delayMs));
       continue;
     }
 
@@ -157,7 +163,7 @@ async function generateRemoteHfEmbeddings(texts: string[]): Promise<number[][]> 
   const modelId = resolveRemoteHfModelId();
   const endpoint = `https://router.huggingface.co/hf-inference/models/${modelId}/pipeline/feature-extraction`;
 
-  const maxAttempts = 3;
+  const maxAttempts = 4;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response;
     try {
@@ -188,7 +194,13 @@ async function generateRemoteHfEmbeddings(texts: string[]): Promise<number[][]> 
     }
 
     if ((response.status === 503 || response.status === 429) && attempt < maxAttempts) {
-      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      const retryAfterHeader = response.headers.get('retry-after');
+      const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+      const delayMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(retryAfterSec * 1000, 15_000)
+          : 2000 * 2 ** (attempt - 1);
+      await new Promise((r) => setTimeout(r, delayMs));
       continue;
     }
 
@@ -338,8 +350,11 @@ export async function generateEmbeddings(
 
   if (isGeminiEmbeddingEnabled()) {
     const vectors: number[][] = [];
-    const geminiBatchSize = 20;
+    const geminiBatchSize = 100;
     for (let i = 0; i < sanitized.length; i += geminiBatchSize) {
+      if (i > 0) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
       const batch = sanitized.slice(i, i + geminiBatchSize);
       const batchVectors = await generateGeminiEmbeddings(batch, 'RETRIEVAL_DOCUMENT');
       vectors.push(...batchVectors);
